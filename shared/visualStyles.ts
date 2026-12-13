@@ -1,4 +1,3 @@
-import type { PresetKey } from "./presetKeys";
 import type { ProjectData, TimelineSlot } from "./schema";
 import { ROUND_MATCH_GUIDE } from "./roundMatch";
 
@@ -15,7 +14,6 @@ interface VisualStyle {
   guideName: string;
   guide: GuideType;
   typography: TypographyLayout;
-  suggestedPreset: PresetKey;
   prompt: string;
   reviewItems: readonly string[];
 }
@@ -23,13 +21,13 @@ interface VisualStyle {
 export const VISUAL_STYLES: Record<VisualStyleId, VisualStyle> = {
   arc: {
     id: "arc", label: "横向宽弧", description: "以山脊、桌沿或器物远沿承接横跨下半幅的缓弧。",
-    guideName: "弧线参考", guide: "arc", typography: "original", suggestedPreset: "36",
+    guideName: "弧线参考", guide: "arc", typography: "original",
     prompt: "用真实物件或地形在下半幅形成自然的宽凸弧。中央顶点接近画面高度的一半，保留标题所需留白。保持器物、建筑和人物的正常形状。",
     reviewItems: ["每镜都能辨认形成宽弧的物件或地形。", "相邻镜头的弧顶和两肩能自然承接。", "重要主体与标题区都完整可读。"],
   },
   "round-match": {
     id: "round-match", label: "中央圆形接镜", description: "用日轮、圆器、孔洞等圆形物件接镜，景别可以变化。",
-    guideName: "圆心参考", guide: "circle", typography: "center", suggestedPreset: "round-match",
+    guideName: "圆心参考", guide: "circle", typography: "center",
     prompt: "用实体圆形或合理的光影在画面中央接镜。连续镜头保持视线落点相近，圆的大小随景别变化。大景和收尾可让位给地标及标题，不强求每镜有圆形。",
     reviewItems: ["需要接镜的相邻画面，主体圆心的位置接近。", "圆形的来源与材质一眼可辨，尺寸和开场、落版景别自然。", "叠加中央短句时仍能读清，结尾能读到城市名。"],
   },

@@ -11,7 +11,7 @@ type RawSlotRow = [
 ];
 
 import type { PresetKey } from "./presetKeys";
-export { PRESET_KEYS, getPresetKey, type PresetKey } from "./presetKeys";
+export { PRESET_KEYS, getPresetKey, getSelectablePresetKey, type PresetKey } from "./presetKeys";
 
 export interface TimelinePresetSpec {
   id: PresetKey;

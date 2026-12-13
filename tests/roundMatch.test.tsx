@@ -2,13 +2,15 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import React from "react";
 import {renderToStaticMarkup} from "react-dom/server";
-import {buildTimelineSlots, getPresetKey, TIMELINE_PRESETS} from "../shared/presets";
+import {buildTimelineSlots, getPresetKey, getSelectablePresetKey, PRESET_KEYS, TIMELINE_PRESETS} from "../shared/presets";
 import {ProjectSchema} from "../shared/schema";
 import {roundMatchDefaults, ROUND_MATCH_GUIDE} from "../shared/roundMatch";
 import {RoundMatchTitle} from "../shared/RoundMatchTitle";
 
 test("圆形接镜模板从零开始并连续排到片尾，兼容原来四套预设",()=>{
+  assert.deepEqual(PRESET_KEYS, ["36", "28", "26", "24"]);
   assert.equal(getPresetKey("round-match"),"round-match");
+  assert.equal(getSelectablePresetKey("round-match"),undefined);
   assert.equal(getPresetKey("custom"),undefined);
   for(const key of ["36","28","26","24"] as const) assert.equal(buildTimelineSlots(key).length,Number(key));
   const spec = TIMELINE_PRESETS["round-match"];

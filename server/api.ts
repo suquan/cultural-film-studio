@@ -5,7 +5,7 @@ import multer from "multer";
 import { isVisualStyleId, VISUAL_STYLES } from "../shared/visualStyles";
 import { roundMatchDefaults } from "../shared/roundMatch";
 import { ProjectSchema, RenderModeSchema, type AssetItem, type ProjectData } from "../shared/schema";
-import { TIMELINE_PRESETS, buildTimelineSlots, getPresetKey } from "../shared/presets";
+import { TIMELINE_PRESETS, buildTimelineSlots, getPresetKey, getSelectablePresetKey } from "../shared/presets";
 import {
   analyzeAudioWaveform,
   checkSystemDoctor,
@@ -142,7 +142,7 @@ export function createApiRouter(getServerOrigin: () => string): express.Router {
       // 兼容只传圆形节奏预设的旧客户端。新客户端独立选择两者。
       const styleId = requestedStyle ?? (req.body?.presetId === "round-match" ? "round-match" : "arc");
       const profile = VISUAL_STYLES[styleId as keyof typeof VISUAL_STYLES];
-      const presetId = getPresetKey(req.body?.presetId) ?? profile.suggestedPreset;
+      const presetId = getSelectablePresetKey(req.body?.presetId) ?? "36";
       const round = styleId === "round-match" ? roundMatchDefaults(theme) : undefined;
 
       const pDir = getProjectDir(slug);

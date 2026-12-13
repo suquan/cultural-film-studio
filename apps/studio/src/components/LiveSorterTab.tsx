@@ -199,13 +199,13 @@ export const LiveSorterTab: React.FC<Props> = ({
             <SkipBack size={12} /> 重头
           </button>
           <div style={{ width: 1, height: 18, background: "var(--border-strong)" }}></div>
-          {PRESET_KEYS.filter((pk) => pk !== "round-match" || style.id === "round-match").map((pk) => (
+          {PRESET_KEYS.map((pk) => (
             <button
               key={pk}
               className={`btn btn-xs ${project.audio.activePresetId === pk ? "btn-active" : ""}`}
               onClick={() => onSwitchPreset(pk)}
             >
-              {pk === "round-match" ? "圆形接镜" : pk + " 卡"}
+              {pk} 卡
             </button>
           ))}
           <div style={{ width: 1, height: 18, background: "var(--border-strong)" }}></div>

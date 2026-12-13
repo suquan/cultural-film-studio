@@ -122,7 +122,6 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({ onClose, onCre
           <select id="project-style" className="select" value={styleId} onChange={(e) => {
             const selected = e.target.value as VisualStyleId;
             setStyleId(selected);
-            setPresetId(VISUAL_STYLES[selected].suggestedPreset);
           }}>
             {VISUAL_STYLE_IDS.map((id) => <option key={id} value={id}>{VISUAL_STYLES[id].label}</option>)}
           </select>

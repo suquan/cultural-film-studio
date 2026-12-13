@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, Copy, FolderOpen, Pause, Play, Sparkles, Trash2, Upload, Wand2 } from "lucide-react";
-import { MUSIC_PROMPT_TEMPLATES, PRESET_KEYS, getPresetKey, TIMELINE_PRESETS, type PresetKey } from "@shared/presets";
+import { MUSIC_PROMPT_TEMPLATES, PRESET_KEYS, getSelectablePresetKey, TIMELINE_PRESETS, type PresetKey } from "@shared/presets";
 import { describeStillWork, getVisualStyle } from "@shared/visualStyles";
 import type { ProjectData } from "@shared/schema";
 import {
@@ -59,7 +59,7 @@ export const ProjectAudioTab: React.FC<Props> = ({
   const [showPrompts, setShowPrompts] = useState(customPrompts.length > 0);
   const [showBuiltinTemplates, setShowBuiltinTemplates] = useState(customPrompts.length === 0);
   const [alignPreset, setAlignPreset] = useState<PresetKey>(
-    getPresetKey(project.audio.activePresetId) ?? "36"
+    getSelectablePresetKey(project.audio.activePresetId) ?? "36"
   );
   const [alignDurMode, setAlignDurMode] = useState<"auto" | "20" | "24" | "full">("auto");
 
@@ -70,7 +70,7 @@ export const ProjectAudioTab: React.FC<Props> = ({
   }, [project.meta.id, customPrompts.length]);
 
   useEffect(() => {
-    setAlignPreset(getPresetKey(project.audio.activePresetId) ?? "36");
+    setAlignPreset(getSelectablePresetKey(project.audio.activePresetId) ?? "36");
   }, [project.meta.id, project.audio.activePresetId]);
 
   const visualStyle = getVisualStyle(project);
@@ -524,7 +524,7 @@ export const ProjectAudioTab: React.FC<Props> = ({
               </span>
             </div>
             <div className="flex-row">
-              {PRESET_KEYS.filter((key) => key !== "round-match" || visualStyle.id === "round-match").map((key) => (
+              {PRESET_KEYS.map((key) => (
                 <button
                   key={key}
                   className={`btn btn-xs ${project.audio.activePresetId === key ? "btn-active" : ""}`}
@@ -551,7 +551,6 @@ export const ProjectAudioTab: React.FC<Props> = ({
                   <option value="28">28 卡（高潮连击）</option>
                   <option value="26">26 卡（黄金鼓点）</option>
                   <option value="24">24 卡（舒展大片）</option>
-                  {visualStyle.id === "round-match" && <option value="round-match">圆形接镜（23 镜）</option>}
                 </select>
                 <select
                   className="select"

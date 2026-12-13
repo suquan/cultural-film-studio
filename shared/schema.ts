@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PRESET_KEYS } from "./presetKeys";
+import { STORED_PRESET_KEYS } from "./presetKeys";
 import { VISUAL_STYLE_IDS } from "./visualStyles";
 
 
@@ -179,7 +179,7 @@ export const ProjectSchema = z.object({
     durationSec: z.number().default(24.04),
     lufs: z.number().nullable().default(-14.0),
     truePeakDb: z.number().nullable().default(-1.0),
-    activePresetId: z.enum([...PRESET_KEYS, "custom"]).default("36"),
+    activePresetId: z.enum([...STORED_PRESET_KEYS, "custom"]).default("36"),
   }),
   typography: z.object({
     shotTitles: z.boolean().optional(),
