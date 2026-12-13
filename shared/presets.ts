@@ -10,7 +10,8 @@ type RawSlotRow = [
   baselineY?: number
 ];
 
-export type PresetKey = "36" | "28" | "26" | "24";
+import type { PresetKey } from "./presetKeys";
+export { PRESET_KEYS, getPresetKey, type PresetKey } from "./presetKeys";
 
 export interface TimelinePresetSpec {
   id: PresetKey;
@@ -20,6 +21,32 @@ export interface TimelinePresetSpec {
   typeEndFrame: number;
   rows: RawSlotRow[];
 }
+
+const roundMatchRows: RawSlotRow[] = [
+  [0, "看见", "none", "long", "地标开场", "地标远景。用日光、灯影或真实的圆形物件先建立视觉锚点。"],
+  [76, "看见", "none", "long", "第一次换形", "用正俯拍或正面镜头，让实体圆形接住上一镜。"],
+  [135, "入味", "none", "mid", "物产开始", "带枝叶或手作痕迹的地方物产。"],
+  [154, "入味", "none", "heavy", "转进餐桌", "圆锅、圆碗、热汽或水波。"],
+  [182, "入味", "none", "mid", "近看质地", "俯拍餐具或调料。保持圆心经得起切换。"],
+  [215, "入味", "none", "flash", "快速换景", "筷尖或一份地方小吃，主体要一眼可辨。"],
+  [225, "入味", "none", "mid", "颜色呼应", "选有圆形切面的食材，接住前面的暖色。"],
+  [244, "入味", "act3_a", "mid", "短句出现", "安排圆形抽象意象，中心为短句留出可读区域。"],
+  [255, "入味", "act3_a", "mid", "短句延续", "保留圆心，换一种画面材质。"],
+  [266, "入味", "act3_b", "mid", "生活场景", "由圆形意象回到街坊生活。"],
+  [278, "灯火", "act3_b", "mid", "热气", "让手部或细小动作推动快切。"],
+  [290, "灯火", "act3_b", "mid", "圆器", "使用竹匾、铜器或餐具的真实外缘。"],
+  [312, "灯火", "act3_c", "heavy", "回到街巷", "用一盏灯或一个圆形建筑开口引出夜景。"],
+  [331, "灯火", "act3_c", "mid", "透景", "从圆形窗洞看见有辨识度的本地街景。"],
+  [345, "灯火", "act3_c", "mid", "继续入夜", "拍清物件与环境的关系。"],
+  [362, "灯火", "none", "mid", "安静的圆", "器物纹样或水面倒影。"],
+  [379, "灯火", "none", "heavy", "提速", "车轮、手工器用、戏服纹样等实体近景。"],
+  [394, "灯火", "none", "mid", "暖色增强", "一束暖光在圆形表面自然变化。"],
+  [409, "灯火", "none", "mid", "细节", "选可辨认的地方生活细节做一次快切。"],
+  [423, "灯火", "none", "heavy", "灯火亮起", "点亮一盏灯、一个炉口或一道反光。"],
+  [438, "灯火", "none", "heavy", "最强动势", "火星、烟花或水波向四周散开，准备落回大景。"],
+  [452, "落版", "none", "long", "夜景展开", "回到城市全景，给标题留下干净天空。"],
+  [498, "落版", "closing", "closing", "城市落版", "延续夜景色调，显示城市名，可带一行英文。"],
+];
 
 export const TIMELINE_PRESETS: Record<PresetKey, TimelinePresetSpec> = {
   "36": {
@@ -171,6 +198,14 @@ export const TIMELINE_PRESETS: Record<PresetKey, TimelinePresetSpec> = {
       [375, "高潮落点","act3_c",  "heavy",   "终极重砸 0.38s",   "15.62s–16.00s：终极重砸戛然而止", 516],
       [384, "终幕收尾","closing", "closing", "4.00s 宁静落版",   "16.00s–20.00s：骤静落版 + 水平居中主标题", 368],
     ],
+  },
+  "round-match": {
+    id: "round-match",
+    label: "圆形接镜 · 23 镜 · 24.04 秒",
+    totalFrames: 577,
+    typeStartFrame: 244,
+    typeEndFrame: 437,
+    rows: roundMatchRows,
   },
 };
 

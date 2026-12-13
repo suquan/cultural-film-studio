@@ -3,6 +3,7 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { ROUND_MATCH_GUIDE } from "../shared/roundMatch";
 import { ProjectSchema } from "../shared/schema";
 import { assertSafeSlug, getProjectDir, getProjectJsonPath } from "./paths";
 
@@ -171,7 +172,7 @@ interface TileMeta {
 
 function buildOverlayPng(
   tiles: TileMeta[],
-  mode: "blind" | "arc",
+  mode: "blind" | "arc" | "circle",
   arcCx1080: number,
   arcApexY1080: number,
   arcRadius1080: number
@@ -196,6 +197,21 @@ function buildOverlayPng(
       setPx(rgba, SHEET_W, SHEET_H, ox + TILE_W - 1, oy + y, 30, 30, 34, 220);
     }
 
+    if (mode === "circle") {
+      // 圆心便于比较相邻镜头的位置，圆的大小仍随景别变化。
+      const { cx, cy, radius } = ROUND_MATCH_GUIDE;
+      for (let degree = 0; degree < 360; degree++) {
+        if (degree % 10 >= 6) continue;
+        const theta = degree * Math.PI / 180;
+        const x = ox + Math.round((cx + radius * Math.cos(theta)) * scaleX);
+        const y = oy + Math.round((cy + radius * Math.sin(theta)) * scaleY);
+        fillRect(rgba, SHEET_W, SHEET_H, x, y, 2, 2, 255, 238, 40, 240);
+      }
+      const x = ox + Math.round(cx * scaleX);
+      const y = oy + Math.round(cy * scaleY);
+      fillRect(rgba, SHEET_W, SHEET_H, x - 6, y, 13, 1, 255, 238, 40, 240);
+      fillRect(rgba, SHEET_W, SHEET_H, x, y - 6, 1, 13, 255, 238, 40, 240);
+    }
     if (mode === "arc") {
       // Exact R=2200px master convex arc (bright yellow #FFEE28)
       const cx = arcCx1080 * scaleX;
@@ -347,12 +363,13 @@ async function main() {
 
   const sheetCount = Math.ceil(allTiles.length / (COLS * ROWS));
   const generated: string[] = [];
+  const guide = project.canvas.guide === "circle" ? "circle" : "arc";
 
   for (let s = 0; s < sheetCount; s++) {
     const chunk = allTiles.slice(s * COLS * ROWS, (s + 1) * COLS * ROWS);
     const num = String(s + 1).padStart(2, "0");
 
-    for (const mode of ["blind", "arc"] as const) {
+    for (const mode of ["blind", guide] as const) {
       const overlayPng = buildOverlayPng(
         chunk,
         mode,
@@ -377,13 +394,11 @@ async function main() {
   generated
     .filter((f) => f.includes("audit_blind_"))
     .forEach((f) => console.log(`   - ${f}`));
-  console.log(`\n📐 R=${project.canvas.arcRadius}px Master Arc + Cyan Text-Safe Calibration Sheets:`);
-  generated
-    .filter((f) => f.includes("audit_arc_"))
-    .forEach((f) => console.log(`   - ${f}`));
-  console.log(`\n⚠️  AI Agent Gate-2 Requirement: Open EVERY audit_blind_*.jpg and audit_arc_*.jpg with your vision tool,`);
-  console.log(`   verify EVERY shot forms a natural convex arc near the yellow R=${project.canvas.arcRadius}px curve without breaking`);
-  console.log(`   the upper negative space or cyan text band, and REDRAW all failing shots BEFORE handing to the user!\n`);
+  console.log(guide === "circle" ? "\n圆心参考拼图" : `\n参考弧线拼图，半径 ${project.canvas.arcRadius} px`);
+  generated.filter((f) => f.includes("audit_" + guide + "_")).forEach((f) => console.log("   - " + f));
+  console.log(guide === "circle"
+    ? "请逐张看图，确认连续镜头的圆心位置、主体辨识度与文字可读性。"
+    : "请逐张看图，确认主体的弧线和留白，标出需要修正的镜头。");
 }
 
 main().catch((err) => {

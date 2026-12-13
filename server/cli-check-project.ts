@@ -101,7 +101,8 @@ async function main() {
     missing.forEach((m) => console.error(`   - ${m}`));
     process.exit(2);
   }
-  const auditSheet1 = path.join(pDir, "work", "audit_arc_01.jpg");
+  const guide = project.canvas.guide === "circle" ? "circle" : "arc";
+  const auditSheet1 = path.join(pDir, "work", `audit_${guide}_01.jpg`);
   if (project.assets.length > 0 && !fs.existsSync(auditSheet1)) {
     console.log(`\n📐 Reminder: Gate-2 arc audit sheets not generated yet! Run:`);
     console.log(`   npm run audit-sheets -- --project ${slug}`);

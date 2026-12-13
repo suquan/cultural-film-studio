@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { ShieldCheck, X } from "lucide-react";
 import { BRAND_CONFIG } from "@shared/brand.config";
-import { TIMELINE_PRESETS, type PresetKey } from "@shared/presets";
+import { PRESET_KEYS, TIMELINE_PRESETS, type PresetKey } from "@shared/presets";
 
 interface LicenseModalProps {
   onClose: () => void;
@@ -91,13 +91,13 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({ onClose, onCre
         className="modal-card"
         role="dialog"
         aria-modal="true"
-        aria-label="新建锁弧短片项目"
+        aria-label="新建文旅短片项目"
         style={{ maxWidth: 480 }}
         onClick={(e) => e.stopPropagation()}
         onSubmit={handleSubmit}
       >
         <div className="flex-row" style={{ justifyContent: "space-between" }}>
-          <strong>新建锁弧短片项目</strong>
+          <strong>新建文旅短片项目</strong>
           <button type="button" className="btn btn-ghost btn-icon" aria-label="关闭弹窗" onClick={onClose}>
             <X size={15} />
           </button>
@@ -116,14 +116,15 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({ onClose, onCre
           <input className="input" value={theme} onChange={(e) => setTheme(e.target.value)} required />
         </div>
         <div className="field">
-          <label>起始节奏卡点模板</label>
-          <select className="select" value={presetId} onChange={(e) => setPresetId(e.target.value as PresetKey)}>
-            {(["36", "28", "26", "24"] as PresetKey[]).map((k) => (
+          <label htmlFor="project-template">项目模板</label>
+          <select id="project-template" className="select" value={presetId} onChange={(e) => setPresetId(e.target.value as PresetKey)}>
+            {PRESET_KEYS.map((k) => (
               <option key={k} value={k}>
                 {TIMELINE_PRESETS[k].label}
               </option>
             ))}
           </select>
+          {presetId === "round-match" && <p>中央圆接镜，先慢后快，最终以城市大景和片名收尾。</p>}
         </div>
 
         <div className="flex-row" style={{ justifyContent: "flex-end" }}>

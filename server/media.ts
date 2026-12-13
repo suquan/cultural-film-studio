@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import type { Polarity, ProjectData, TimelineSlot } from "../shared/schema";
+import { shotCopy, type Polarity, type ProjectData, type TimelineSlot } from "../shared/schema";
 import { detectChromeExecutable } from "./paths";
 
 const execFileAsync = promisify(execFile);
@@ -574,8 +574,7 @@ export async function extractRenderedThreeFrameAudit(
       relPaths[pt.key] = `out/${fname}`;
     }
 
-    const copy =
-      slot.textGroup === "none" ? "" : project.typography.acts[slot.textGroup] || "";
+    const copy = shotCopy(project.typography, slot, asset);
 
     results.push({
       slotIndex: slot.slotIndex,

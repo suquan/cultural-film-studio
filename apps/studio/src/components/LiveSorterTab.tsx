@@ -11,8 +11,9 @@ import {
   Sliders,
   Unlock,
 } from "lucide-react";
-import type { PresetKey } from "@shared/presets";
-import { buildMasterArcSvgPath, type AssetItem, type ProjectData, type TimelineSlot } from "@shared/schema";
+import { ROUND_MATCH_GUIDE } from "@shared/roundMatch";
+import { PRESET_KEYS, type PresetKey } from "@shared/presets";
+import { buildMasterArcSvgPath, shotCopy, type AssetItem, type ProjectData, type TimelineSlot } from "@shared/schema";
 import { projectAssetUrl } from "../lib/api";
 import { TypographyOverlay } from "./TypographyOverlay";
 
@@ -128,7 +129,7 @@ export const LiveSorterTab: React.FC<Props> = ({
     Math.max(0, (curFrame - typo.startFrame) / Math.max(1, typo.endFrame - typo.startFrame))
   );
   const continuousPx = typo.startPx + rampP * (typo.endPx - typo.startPx);
-  const curCopy = curSlot.textGroup === "none" ? "" : typo.acts[curSlot.textGroup] || "";
+  const curCopy = shotCopy(typo, curSlot, curAsset);
   const isClosing = curSlot.textGroup === "closing";
   const curInk: "white" | "black" = curAsset.polarity === "L" ? "black" : "white";
 
@@ -176,13 +177,13 @@ export const LiveSorterTab: React.FC<Props> = ({
       `# 终排定稿单 · ${project.meta.title} (\`projects/${project.meta.id}/project.json\`)`,
       `- 节奏预设：${project.slots.length} 卡 · ${totalSec.toFixed(2)}s (${project.canvas.totalFrames}f @ ${fps}fps)`,
       `- 真视频覆盖：${activeVeoCount} 镜（占片长 ${veoPct}%）`,
-      `- 四幕文案：${typo.acts.act3_a} / ${typo.acts.act3_b} / ${typo.acts.act3_c} / ${typo.acts.closing}`,
+      typo.shotTitles ? "- 每镜在左上方显示镜头中文标题" : `- 四幕文案：${typo.acts.act3_a} / ${typo.acts.act3_b} / ${typo.acts.act3_c} / ${typo.acts.closing}`,
       "",
       "## 槽位终排 (1 → N)",
       ...project.slots.map((slot, idx) => {
         const asset = assetsById[activeIds[idx]];
         if (!asset) return "";
-        const copy = slot.textGroup === "none" ? "" : ` · 叠字“${typo.acts[slot.textGroup]}”`;
+        const copy = typo.shotTitles || slot.textGroup === "none" ? "" : ` · 叠字“${typo.acts[slot.textGroup]}”`;
         const veoTag = asset.motion?.videoFile ? ` · [真视频 ${asset.motion.playbackRate}×]` : "";
         return `${String(slot.slotIndex).padStart(2, "0")}. 素材#${asset.id} ${asset.zhTitle}（${asset.polarity} · ${(slot.durationFrames / fps).toFixed(2)}s${copy}${veoTag}）`;
       }),
@@ -206,13 +207,13 @@ export const LiveSorterTab: React.FC<Props> = ({
             <SkipBack size={12} /> 重头
           </button>
           <div style={{ width: 1, height: 18, background: "var(--border-strong)" }}></div>
-          {(["36", "28", "26", "24"] as PresetKey[]).map((pk) => (
+          {PRESET_KEYS.filter((pk) => pk !== "round-match" || project.canvas.guide === "circle").map((pk) => (
             <button
               key={pk}
               className={`btn btn-xs ${project.audio.activePresetId === pk ? "btn-active" : ""}`}
               onClick={() => onSwitchPreset(pk)}
             >
-              {pk} 卡
+              {pk === "round-match" ? "圆形接镜" : pk + " 卡"}
             </button>
           ))}
           <div style={{ width: 1, height: 18, background: "var(--border-strong)" }}></div>
@@ -252,7 +253,7 @@ export const LiveSorterTab: React.FC<Props> = ({
             className={`btn btn-xs ${showArc ? "btn-gold-active" : ""}`}
             onClick={() => setShowArc((v) => !v)}
           >
-            <Compass size={12} /> 锁弧线：{showArc ? "开" : "关"}
+            <Compass size={12} /> {project.canvas.guide === "circle" ? "圆心参考" : "锁弧线"}：{showArc ? "开" : "关"}
           </button>
           <button className="btn btn-xs" onClick={onUndo} disabled={!canUndo}>
             <RotateCcw size={12} /> 撤销
@@ -304,15 +305,13 @@ export const LiveSorterTab: React.FC<Props> = ({
 
           {showArc && (
             <svg className="overlay-svg" viewBox="0 0 1920 1080" preserveAspectRatio="none" style={{ zIndex: 5 }}>
-              <path
-                d={arcPath}
-                fill="none"
-                stroke="#FFEE28"
-                strokeWidth="4.5"
-                strokeDasharray="16 10"
-                opacity="0.92"
-              ></path>
-              {curSlot.textGroup !== "none" &&
+              {project.canvas.guide === "circle" ? (
+                <circle cx={ROUND_MATCH_GUIDE.cx} cy={ROUND_MATCH_GUIDE.cy} r={ROUND_MATCH_GUIDE.radius}
+                fill="none" stroke="#FFEE28" strokeWidth="4" strokeDasharray="16 10" />
+              ) : (
+                <path d={arcPath} fill="none" stroke="#FFEE28" strokeWidth="4.5" strokeDasharray="16 10" opacity="0.92" />
+              )}
+              {project.canvas.guide !== "circle" && !typo.shotTitles && curSlot.textGroup !== "none" &&
                 (isClosing ? (
                   <>
                     <line x1="540" y1="340" x2="1380" y2="340" stroke="#00F0FF" strokeWidth="3" strokeDasharray="10 7" opacity="0.88" />
@@ -337,6 +336,8 @@ export const LiveSorterTab: React.FC<Props> = ({
           )}
 
           <TypographyOverlay
+            shotTitles={typo.shotTitles}
+            typography={typo} asset={curAsset} slot={curSlot} frame={curFrame}
             text={curCopy}
             isClosing={isClosing}
             ink={curInk}
@@ -451,7 +452,7 @@ export const LiveSorterTab: React.FC<Props> = ({
           if (!asset) return null;
           const prevPol = idx > 0 ? assetsById[activeIds[idx - 1]]?.polarity : null;
           const hasClash = prevPol && prevPol === asset.polarity && idx < activeCount - 1;
-          const slotCopy = slot.textGroup === "none" ? "" : typo.acts[slot.textGroup];
+          const slotCopy = shotCopy(typo, slot, asset);
           const hasVeo = Boolean(asset.motion?.videoFile);
           const isDim = highlightVeo && !hasVeo;
           const startSec = slot.startFrame / fps;
@@ -491,7 +492,7 @@ export const LiveSorterTab: React.FC<Props> = ({
                       {isLockedCard ? " 🔒" : ""}
                     </span>
                     <span className="badge mono">{(slot.durationFrames / fps).toFixed(2)}s · {slot.durationFrames}f</span>
-                    {slotCopy && <span className="badge badge-violet">“{slotCopy}”</span>}
+                    {slotCopy && !typo.shotTitles && <span className="badge badge-violet">“{slotCopy}”</span>}
                   </div>
                   <div className="flex-row" style={{ gap: 4 }}>
                     <button
@@ -568,15 +569,13 @@ export const LiveSorterTab: React.FC<Props> = ({
                   )}
                   {showArc && (
                     <svg className="overlay-svg" viewBox="0 0 1920 1080" preserveAspectRatio="none" style={{ zIndex: 5 }}>
-                      <path
-                        d={arcPath}
-                        fill="none"
-                        stroke="#FFEE28"
-                        strokeWidth="4.5"
-                        strokeDasharray="16 10"
-                        opacity="0.9"
-                      ></path>
-                      {slot.textGroup !== "none" &&
+                      {project.canvas.guide === "circle" ? (
+                        <circle cx={ROUND_MATCH_GUIDE.cx} cy={ROUND_MATCH_GUIDE.cy} r={ROUND_MATCH_GUIDE.radius}
+                fill="none" stroke="#FFEE28" strokeWidth="4" strokeDasharray="16 10" />
+                      ) : (
+                        <path d={arcPath} fill="none" stroke="#FFEE28" strokeWidth="4.5" strokeDasharray="16 10" opacity="0.9" />
+                      )}
+                      {!typo.shotTitles && slot.textGroup !== "none" &&
                         (slot.textGroup === "closing" ? (
                           <>
                             <line x1="540" y1="340" x2="1380" y2="340" stroke="#00F0FF" strokeWidth="3.5" strokeDasharray="10 7" opacity="0.86" />
@@ -592,6 +591,8 @@ export const LiveSorterTab: React.FC<Props> = ({
                   )}
                   {showText && slotCopy && (
                     <TypographyOverlay
+                      shotTitles={typo.shotTitles}
+                      typography={typo} asset={asset} slot={slot}
                       text={slotCopy}
                       isClosing={slot.textGroup === "closing"}
                       ink={cardInk}
@@ -652,7 +653,7 @@ export const LiveSorterTab: React.FC<Props> = ({
                       />
                       <span className="mono">{asset.calibration?.offsetY ?? 0}px</span>
                     </div>
-                    {slot.textGroup !== "none" && (
+                    {!typo.shotTitles && slot.textGroup !== "none" && (
                       <div className="cal-row">
                         <span>叠字基线</span>
                         <input

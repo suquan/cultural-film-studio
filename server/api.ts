@@ -2,8 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import express from "express";
 import multer from "multer";
+import { roundMatchDefaults } from "../shared/roundMatch";
 import { ProjectSchema, type AssetItem, type ProjectData } from "../shared/schema";
-import { TIMELINE_PRESETS, buildTimelineSlots, type PresetKey } from "../shared/presets";
+import { TIMELINE_PRESETS, buildTimelineSlots, getPresetKey } from "../shared/presets";
 import {
   analyzeAudioWaveform,
   checkSystemDoctor,
@@ -132,9 +133,8 @@ export function createApiRouter(getServerOrigin: () => string): express.Router {
       const slug = assertSafeSlug(String(req.body?.id || "").trim());
       const title = String(req.body?.title || slug).trim();
       const theme = String(req.body?.theme || title).trim();
-      const presetId: PresetKey = (["36", "28", "26", "24"] as const).includes(req.body?.presetId)
-        ? req.body.presetId
-        : "36";
+      const presetId = getPresetKey(req.body?.presetId) ?? "36";
+      const round = presetId === "round-match" ? roundMatchDefaults(theme) : undefined;
 
       const pDir = getProjectDir(slug);
       if (fs.existsSync(getProjectJsonPath(slug))) {
@@ -162,7 +162,7 @@ export function createApiRouter(getServerOrigin: () => string): express.Router {
       const project: ProjectData = {
         schemaVersion: "1.1.0",
         meta: { id: slug, title, theme, createdAt: now, updatedAt: now },
-        directorPlan: { logline: "", visualTone: "", acts: [], musicPrompts: [] },
+        directorPlan: round?.directorPlan ?? { logline: "", visualTone: "", acts: [], musicPrompts: [] },
         canvas: {
           width: 1920,
           height: 1080,
@@ -172,6 +172,7 @@ export function createApiRouter(getServerOrigin: () => string): express.Router {
           arcApexY: 560,
           arcRadius: 2200,
           filmGrainOpacity: 0.045,
+          ...(round ? { guide: "circle", fadeIn: false } as const : {}),
         },
         audio: {
           sourceFile: audioSource,
@@ -194,6 +195,7 @@ export function createApiRouter(getServerOrigin: () => string): express.Router {
             act3_c: "discover",
             closing: theme,
           },
+          ...round?.typography,
         },
         exportWatermark: {
           enabled: false,
@@ -425,13 +427,7 @@ export function createApiRouter(getServerOrigin: () => string): express.Router {
       const fps = project.canvas.fps || 24;
       const targetSec = Math.min(Math.max(15, durationSec), 30);
       const totalFrames = Math.round(targetSec * fps);
-      const presetKey: PresetKey = (["36", "28", "26", "24"] as const).includes(
-        project.audio.activePresetId as PresetKey
-      )
-        ? (project.audio.activePresetId as PresetKey)
-        : targetSec <= 21.5
-          ? "26"
-          : "36";
+      const presetKey = getPresetKey(project.audio.activePresetId) ?? (targetSec <= 21.5 ? "26" : "36");
       const scaledSlots = buildTimelineSlots(presetKey, totalFrames);
       const { slots: snappedSlots } = await snapSlotsToRealDrumOnsets(abs, scaledSlots, totalFrames, fps);
 
@@ -476,14 +472,12 @@ export function createApiRouter(getServerOrigin: () => string): express.Router {
         return;
       }
       const absAudio = path.join(getProjectDir(slug), activeAudioRel);
-      const presetId: PresetKey = (["36", "28", "26", "24"] as const).includes(req.body?.presetId)
-        ? req.body.presetId
-        : "26";
+      const presetId = getPresetKey(req.body?.presetId) ?? "26";
       const fps = project.canvas.fps || 24;
       const requestedSec = Number(req.body?.targetDurationSec || 0);
       const actualDur = project.audio.durationSec || 24.04;
       const targetSec =
-        requestedSec >= 12 ? Math.min(requestedSec, actualDur) : Math.min(actualDur, presetId === "36" ? 24.04 : 20.0);
+        requestedSec >= 12 ? Math.min(requestedSec, actualDur) : Math.min(actualDur, presetId === "36" || presetId === "round-match" ? 24.04 : 20.0);
       const totalFrames = Math.round(targetSec * fps);
 
       const baseSlots = buildTimelineSlots(presetId, totalFrames);

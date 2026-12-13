@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState } from "react";
 import { Copy, Download, Film, FolderOpen } from "lucide-react";
-import type { AssetItem, ProjectData } from "@shared/schema";
+import { shotCopy, type AssetItem, type ProjectData } from "@shared/schema";
 import {
   openProjectFolder,
   projectAssetUrl,
@@ -208,7 +208,9 @@ export const RenderMasterTab: React.FC<Props> = ({
             <p className="panel-sub">
               {hasRealQcFrames
                 ? "以下三帧由 FFmpeg 直接从刚渲染的 1080p 成片 MP4 精确抽取，用于确认全片动态镜头零撞字"
-                : `当前展示为渲染前叠字预检（终幕落版 “${project.typography.acts.closing}”）；执行一次渲染后自动替换为真实成片抽取三帧`}
+                : project.typography.shotTitles
+                  ? "当前按镜头标题排版，渲染后将展示实际成片中的三帧"
+                  : `当前展示为渲染前叠字预检（终幕落版 “${project.typography.acts.closing}”）；执行一次渲染后自动替换为真实成片抽取三帧`}
             </p>
           </div>
           <span className="badge badge-jade">
@@ -275,7 +277,7 @@ export const RenderMasterTab: React.FC<Props> = ({
               })
             : activeVeoEntries.length > 0
               ? activeVeoEntries.map(({ slot, asset }, idx, arr) => {
-                  const copy = slot.textGroup === "none" ? "" : project.typography.acts[slot.textGroup] || "";
+                  const copy = shotCopy(project.typography, slot, asset);
                   const isClosing = slot.textGroup === "closing";
                   const ink: "white" | "black" = asset.polarity === "L" ? "black" : "white";
                   const isSoloLast = isClosing && arr.length % 2 === 1 && idx === arr.length - 1;
@@ -304,6 +306,8 @@ export const RenderMasterTab: React.FC<Props> = ({
                               loading="lazy"
                             />
                             <TypographyOverlay
+                              shotTitles={project.typography.shotTitles}
+                              typography={project.typography} asset={asset} slot={slot}
                               text={copy}
                               isClosing={isClosing}
                               ink={ink}
