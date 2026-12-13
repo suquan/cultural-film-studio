@@ -17,6 +17,8 @@ copyright: Copyright (c) 2026 庆一 AI (Qingyi AI). All Rights Reserved.
 
 3. 从 [提示词手册](references/prompt-playbook.md) 读取当前风格的示例。为单个镜头写清地域依据、主体物件、机位、比例、光线和文字留白，并保留 `imagePrompt`。新增风格的目标与人工审图项见工作台 `shared/visualStyles.ts`。
 
+4. 用户给出一种新的参考风格时，先说明它的镜头组织方法、建议的样片和审图要点。经用户确认后才把它加入工作台选项。
+
 ## 准备工程和素材
 
 - 工作台默认地址为 `http://127.0.0.1:3456`。需要本地部署时，在用户选定的仓库安装依赖，运行 `npm run doctor`，用 `npm run studio` 启动。继续制作时使用现有工作台和工程目录。
