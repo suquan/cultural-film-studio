@@ -1,3 +1,5 @@
+import { roundMatchTimeline } from "@shared/roundMatch";
+import { getVisualStyle, type VisualStyleId } from "@shared/visualStyles";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -77,6 +79,7 @@ export default function App() {
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [project, setProject] = useState<ProjectData | null>(null);
   const [waveform, setWaveform] = useState<number[]>([]);
+  const [studioRoot, setStudioRoot] = useState("");
   const [fileMtimes, setFileMtimes] = useState<Record<string, number>>({});
   const [doctor, setDoctor] = useState<DoctorStatus | null>(null);
   const [saveState, setSaveState] = useState<"saved" | "saving" | "error" | "conflict">("saved");
@@ -110,6 +113,7 @@ export default function App() {
   }, [toast]);
 
   const applyDetail = useCallback((detail: ProjectDetailResponse, resetHistory = false) => {
+    setStudioRoot(detail.studioRoot);
     setProject(detail.project);
     setWaveform(detail.waveform || []);
     setFileMtimes(detail.fileMtimes || {});
@@ -488,7 +492,7 @@ export default function App() {
             startFrame: firstTextSlot ? firstTextSlot.startFrame : spec.typeStartFrame,
             endFrame: closingSlot ? Math.max(1, closingSlot.startFrame - 1) : spec.typeEndFrame,
           },
-          slots: nextSlots,
+          ...(getVisualStyle(p).id === "round-match" ? roundMatchTimeline(nextSlots, p) : { slots: nextSlots }),
           order: nextOrder,
         };
       });
@@ -566,6 +570,7 @@ export default function App() {
     title: string;
     theme: string;
     presetId: PresetKey;
+    styleId?: VisualStyleId;
   }) => {
     const created = await createProject(payload);
     await refreshProjectList();
@@ -745,6 +750,10 @@ export default function App() {
             <>
               {activeTab === "project" && (
                 <ProjectAudioTab
+                  key={project.meta.id}
+                  studioRoot={studioRoot}
+                  saved={saveState === "saved" && !conflictNotice}
+                  projectMtimeMs={projectMtimeRef.current}
                   project={project}
                   waveform={waveform}
                   fileMtimes={fileMtimes}
@@ -760,6 +769,10 @@ export default function App() {
               )}
               {activeTab === "stills" && (
                 <StillsQcTab
+                  key={project.meta.id}
+                  studioRoot={studioRoot}
+                  saved={saveState === "saved" && !conflictNotice}
+                  projectMtimeMs={projectMtimeRef.current}
                   project={project}
                   fileMtimes={fileMtimes}
                   onAuditionSlot={handleAuditionSlot}

@@ -1,10 +1,13 @@
 import React, { useMemo, useRef, useState } from "react";
-import { CheckCheck, ChevronLeft, ChevronRight, Compass, Copy, Eye, Play, Type, Upload, X } from "lucide-react";
-import { buildMasterArcSvgPath, type AssetItem, type ProjectData, type QcStatus } from "@shared/schema";
+import { CheckCheck, ChevronLeft, ChevronRight, Compass, Eye, Play, Type, Upload, X } from "lucide-react";
+import { shotCopy, type AssetItem, type ProjectData, type QcStatus } from "@shared/schema";
 import { projectAssetUrl, uploadStills, type ProjectDetailResponse } from "../lib/api";
 import { TypographyOverlay } from "./TypographyOverlay";
+import { AgentTasks, type TaskState } from "./AgentTasks";
+import { getVisualStyle } from "@shared/visualStyles";
+import { CompositionGuide } from "./CompositionGuide";
 
-interface Props {
+interface Props extends Partial<TaskState> {
   project: ProjectData;
   fileMtimes: Record<string, number>;
   onAuditionSlot?: (slotIdx: number) => void;
@@ -23,6 +26,7 @@ const QC_LABELS: Record<QcStatus, string> = {
 
 export const StillsQcTab: React.FC<Props> = ({
   project,
+  studioRoot, saved, projectMtimeMs,
   fileMtimes,
   onAuditionSlot,
   onUpdateAsset,
@@ -30,7 +34,7 @@ export const StillsQcTab: React.FC<Props> = ({
   onReplaceDetail,
   onToast,
 }) => {
-  const [showArc, setShowArc] = useState(true);
+  const [showArc, setShowArc] = useState(!project.typography.shotTitles);
   const [showSafe, setShowSafe] = useState(false);
   const [showCopyPreview, setShowCopyPreview] = useState(true);
   const [polFilter, setPolFilter] = useState<"ALL" | "L" | "D">("ALL");
@@ -40,17 +44,8 @@ export const StillsQcTab: React.FC<Props> = ({
   const batchInputRef = useRef<HTMLInputElement | null>(null);
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
 
+  const style = getVisualStyle(project);
   const fps = project.canvas.fps || 24;
-  const arcPath = useMemo(
-    () =>
-      buildMasterArcSvgPath(
-        project.canvas.arcCx,
-        project.canvas.arcApexY,
-        project.canvas.arcRadius,
-        project.canvas.width
-      ),
-    [project.canvas]
-  );
 
   // Map each asset ID to its currently assigned timeline slot & index
   const slotInfoByAssetId = useMemo(() => {
@@ -76,25 +71,12 @@ export const StillsQcTab: React.FC<Props> = ({
   }, [project.assets, project.order, project.slots.length]);
 
   const counts = useMemo(() => {
-    const c = { pending: 0, approved: 0, redraw: 0, replace: 0, missingFiles: 0 };
+    const c = { pending: 0, approved: 0, redraw: 0, replace: 0 };
     for (const a of project.assets) {
       c[a.qcStatus] = (c[a.qcStatus] || 0) + 1;
-      if (!fileMtimes[a.stillFile]) c.missingFiles++;
     }
     return c;
-  }, [project.assets, fileMtimes]);
-
-  const copyGenerateMissingPrompt = () => {
-    const missing = project.assets.filter((a) => !fileMtimes[a.stillFile]);
-    const txt = [
-      `当前项目 \`projects/${project.meta.id}/project.json\` 已写好分镜与配乐（\`${project.audio.masteredFile || project.audio.sourceFile}\`），但 \`stills/\` 目录还有 **${missing.length} 张静图尚未生成**（${missing.slice(0, 8).map((m) => `#${m.id}`).join("、")}${missing.length > 8 ? " 等" : ""}）。`,
-      `请立刻按 \`skills/cultural-film/SKILL.md\` 的宽凸半圆英文骨架（顶点 y=50%–54%，边缘 y=68%–76%，上半幅净空）批量生成全部 16:9 静图到 \`projects/${project.meta.id}/stills/\`，然后运行：`,
-      `\`npm run check-project -- --project ${project.meta.id} --fix-polarity && npm run audit-sheets -- --project ${project.meta.id}\``,
-      `并亲自打开 \`work/audit_arc_01..03.jpg\` 把破圆/不贴黄弧的镜头重绘过关后通知我审图！`,
-    ].join("\n");
-    navigator.clipboard?.writeText(txt);
-    onToast(`已复制「让 AI 立即生成 ${missing.length} 张静图」指令，粘贴发给 Codex / Claude Code 即可！`);
-  };
+  }, [project.assets]);
 
   const filtered = project.assets.filter((a) => {
     if (polFilter !== "ALL" && a.polarity !== polFilter) return false;
@@ -109,8 +91,9 @@ export const StillsQcTab: React.FC<Props> = ({
     const info = slotInfoByAssetId[asset.id];
     const slot = info?.slot;
     const slotArrIdx = info?.idx;
-    if (!slot || slot.textGroup === "none") {
-      return { slot, slotArrIdx, copy: "", isClosing: false, fontSize: 120 };
+    const copy = shotCopy(project.typography, slot, asset);
+    if (!slot || project.typography.shotTitles || slot.textGroup === "none") {
+      return { slot, slotArrIdx, copy, isClosing: false, fontSize: 120 };
     }
     const typo = project.typography;
     const midFrame = slot.startFrame + Math.floor(slot.durationFrames / 2);
@@ -122,7 +105,7 @@ export const StillsQcTab: React.FC<Props> = ({
     return {
       slot,
       slotArrIdx,
-      copy: typo.acts[slot.textGroup] || "",
+      copy,
       isClosing: slot.textGroup === "closing",
       fontSize,
     };
@@ -159,41 +142,10 @@ export const StillsQcTab: React.FC<Props> = ({
     onToast(`已将 ${targetCount} 张待审静图一键标记为「通过」`);
   };
 
-  const exportRevisionList = () => {
-    const revs = project.assets.filter((a) => a.qcStatus === "redraw" || a.qcStatus === "replace");
-    const pendings = project.assets.filter((a) => a.qcStatus === "pending");
-
-    if (!revs.length) {
-      if (pendings.length > 0) {
-        onToast(`当前无「重绘/换题材」项，还有 ${pendings.length} 张「待审」静图尚未拍板`);
-      } else {
-        onToast(`当前 ${project.assets.length}/${project.assets.length} 静图全部通过！可推进第 03 步动效体检`);
-      }
-      return;
-    }
-
-    const lines = [
-      `# 静图审片修改清单 · ${project.meta.title} (\`projects/${project.meta.id}/project.json\`)`,
-      `共需处理 **${revs.length}** 镜（重绘 ${counts.redraw} / 换题材 ${counts.replace}，已通过 ${counts.approved}/${project.assets.length}）：`,
-      "",
-      ...revs.map((r) => {
-        const slot = slotInfoByAssetId[r.id]?.slot;
-        const tag = r.qcStatus === "redraw" ? "重绘" : "换题材";
-        const slotText = slot ? `槽#${String(slot.slotIndex).padStart(2, "0")} (${(slot.durationFrames / fps).toFixed(2)}s)` : "未排入槽位";
-        const notePart = r.qcNote ? `\n  - 修改意见：${r.qcNote}` : "";
-        const briefPart = r.shotBrief ? `\n  - 原分镜说明：${r.shotBrief}` : "";
-        return `- **#${r.id} [${tag}] ${r.zhTitle}**（${slotText} · ${r.polarity === "L" ? "亮底L" : "暗底D"} · \`${r.stillFile}\`）${notePart}${briefPart}`;
-      }),
-      "",
-      `请按以上意见定向更新对应静图并回写 \`projects/${project.meta.id}/project.json\`（重绘完成后将 \`qcStatus\` 设为 \`"pending"\`，并运行 \`npm run check-project -- --project ${project.meta.id} --fix-polarity\`）。`,
-    ];
-
-    navigator.clipboard?.writeText(lines.join("\n"));
-    onToast(`已复制 ${revs.length} 条 Agent 专用修改清单，直接粘贴给 Codex / Claude Code 即可定点重绘`);
-  };
-
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      {studioRoot && <AgentTasks review project={project} fileMtimes={fileMtimes} studioRoot={studioRoot}
+        saved={!!saved} projectMtimeMs={projectMtimeMs ?? 0} onToast={onToast} />}
       {/* Top Filter & Batch Action Bar */}
       <div className="filter-bar">
         <div className="flex-row" style={{ gap: 6 }}>
@@ -254,7 +206,20 @@ export const StillsQcTab: React.FC<Props> = ({
             className={`btn btn-xs ${showArc ? "btn-gold-active" : ""}`}
             onClick={() => setShowArc((v) => !v)}
           >
-            <Compass size={12} /> 锁弧线：{showArc ? "开" : "关"}
+            <Compass size={12} /> {style.guideName}：{showArc ? "开" : "关"}
+          </button>
+          <button
+            className={`btn btn-xs ${project.typography.shotTitles ? "btn-active" : ""}`}
+            aria-pressed={!!project.typography.shotTitles}
+            title="切换本项目的预览和成片排版。点开图片即可编辑镜头中文标题。"
+            onClick={() => {
+              setShowCopyPreview(true);
+              onUpdateProject((p) => ({
+                ...p, typography: { ...p.typography, shotTitles: !p.typography.shotTitles },
+              }));
+            }}
+          >
+            排版 · {project.typography.shotTitles ? "镜头标题" : "分幕文案"}
           </button>
           <button
             className={`btn btn-xs ${showCopyPreview ? "btn-active" : ""}`}
@@ -266,7 +231,7 @@ export const StillsQcTab: React.FC<Props> = ({
             className={`btn btn-xs ${showSafe ? "btn-sky-active" : ""}`}
             onClick={() => setShowSafe((v) => !v)}
           >
-            <Eye size={12} /> 叠字双线：{showSafe ? "开" : "关"}
+            <Eye size={12} /> 排字参考：{showSafe ? "开" : "关"}
           </button>
           {counts.pending > 0 && (
             <button className="btn btn-jade btn-xs" onClick={handleApproveAllPending}>
@@ -287,39 +252,8 @@ export const StillsQcTab: React.FC<Props> = ({
           <button className="btn btn-xs" onClick={() => batchInputRef.current?.click()} disabled={uploading}>
             <Upload size={12} /> {uploading ? "处理中..." : "上传静图"}
           </button>
-          <button className="btn btn-accent btn-xs" onClick={exportRevisionList}>
-            <Copy size={12} /> 复制修改清单发 AI ({counts.redraw + counts.replace})
-          </button>
         </div>
       </div>
-
-      {counts.missingFiles > 0 && (
-        <div
-          className="info-box"
-          style={{
-            borderColor: "var(--accent-border)",
-            background: "var(--accent-soft)",
-            flexDirection: "row",
-            alignItems: "center",
-            justifyContent: "space-between",
-            gap: 12,
-            flexWrap: "wrap",
-          }}
-        >
-          <div style={{ fontSize: 12.5, lineHeight: 1.55 }}>
-            <strong>
-              检测到 {counts.missingFiles} / {project.assets.length} 张分镜静图尚未生成到{" "}
-              <code className="mono">projects/{project.meta.id}/stills/</code>
-            </strong>
-            <div style={{ fontSize: 11.5, color: "var(--text-2)" }}>
-              AI 已经把分镜文字与承弧方案写入工程，但图片文件还未落盘。点击右侧按钮复制指令发给 Codex / Claude Code 立刻批量出图，生成完后本页会自动热刷新！
-            </div>
-          </div>
-          <button className="btn btn-accent btn-xs" onClick={copyGenerateMissingPrompt}>
-            <Copy size={12} /> 复制指令让 AI 立即批量生图 ({counts.missingFiles} 张)
-          </button>
-        </div>
-      )}
 
       {!filtered.length ? (
         <div className="panel" style={{ textAlign: "center", padding: 48, color: "var(--text-2)" }}>
@@ -350,35 +284,11 @@ export const StillsQcTab: React.FC<Props> = ({
                       </span>
                     </div>
                   )}
-                  {(showArc || showSafe) && (
-                    <svg className="overlay-svg" viewBox="0 0 1920 1080" preserveAspectRatio="none" style={{ zIndex: 5 }}>
-                      {showArc && (
-                        <path
-                          d={arcPath}
-                          fill="none"
-                          stroke="#FFEE28"
-                          strokeWidth="4.5"
-                          strokeDasharray="16 10"
-                          opacity="0.92"
-                        ></path>
-                      )}
-                      {showSafe && (
-                        isClosing ? (
-                          <>
-                            <line x1="540" y1="340" x2="1380" y2="340" stroke="#00F0FF" strokeWidth="3.5" strokeDasharray="10 7" opacity="0.88" />
-                            <line x1="540" y1="430" x2="1380" y2="430" stroke="#00F0FF" strokeWidth="2.5" strokeDasharray="10 7" opacity="0.72" />
-                          </>
-                        ) : (
-                          <>
-                            <line x1="340" y1="454" x2="1580" y2="454" stroke="#00F0FF" strokeWidth="3.5" strokeDasharray="10 7" opacity="0.88" />
-                            <line x1="340" y1="562" x2="1580" y2="562" stroke="#00F0FF" strokeWidth="2.5" strokeDasharray="10 7" opacity="0.72" />
-                          </>
-                        )
-                      )}
-                    </svg>
-                  )}
+                  <CompositionGuide project={project} slot={slot} reference={showArc} titles={showSafe} />
                   {showCopyPreview && copy && (
                     <TypographyOverlay
+                      shotTitles={project.typography.shotTitles}
+                      typography={project.typography} styleLayout={style.typography} asset={asset} slot={slot}
                       text={copy}
                       isClosing={isClosing}
                       ink={ink}
@@ -411,7 +321,7 @@ export const StillsQcTab: React.FC<Props> = ({
                       </span>
                     )}
                   </div>
-                  {copy && (
+                  {copy && !project.typography.shotTitles && (
                     <span
                       className="badge badge-violet"
                       style={{ position: "absolute", left: 8, bottom: 8, zIndex: 8, background: "rgba(20,16,32,0.86)" }}
@@ -460,7 +370,7 @@ export const StillsQcTab: React.FC<Props> = ({
                   {/* Inline editable QC note right on the card! */}
                   <input
                     className="input inline-qc-input"
-                    placeholder="写审片意见（自动保存，点顶部即可复制给 AI）..."
+                    placeholder="写审片意见（自动保存，在顶部复制重绘指令）..."
                     value={asset.qcNote}
                     onChange={(e) => onUpdateAsset(asset.id, { qcNote: e.target.value })}
                   />
@@ -549,35 +459,11 @@ export const StillsQcTab: React.FC<Props> = ({
                     src={projectAssetUrl(project.meta.id, inspected.stillFile, fileMtimes[inspected.stillFile])}
                     alt={inspected.zhTitle}
                   />
-                  {(showArc || showSafe) && (
-                    <svg className="overlay-svg" viewBox="0 0 1920 1080" preserveAspectRatio="none" style={{ zIndex: 5 }}>
-                      {showArc && (
-                        <path
-                          d={arcPath}
-                          fill="none"
-                          stroke="#FFEE28"
-                          strokeWidth="4"
-                          strokeDasharray="16 10"
-                          opacity="0.92"
-                        ></path>
-                      )}
-                      {showSafe && (
-                        meta.isClosing ? (
-                          <>
-                            <line x1="540" y1="340" x2="1380" y2="340" stroke="#00F0FF" strokeWidth="3" strokeDasharray="10 7" opacity="0.9" />
-                            <line x1="540" y1="430" x2="1380" y2="430" stroke="#00F0FF" strokeWidth="2.5" strokeDasharray="10 7" opacity="0.75" />
-                          </>
-                        ) : (
-                          <>
-                            <line x1="340" y1="454" x2="1580" y2="454" stroke="#00F0FF" strokeWidth="3" strokeDasharray="10 7" opacity="0.9" />
-                            <line x1="340" y1="562" x2="1580" y2="562" stroke="#00F0FF" strokeWidth="2.5" strokeDasharray="10 7" opacity="0.75" />
-                          </>
-                        )
-                      )}
-                    </svg>
-                  )}
+                  <CompositionGuide project={project} slot={meta.slot} reference={showArc} titles={showSafe} />
                   {showCopyPreview && meta.copy && (
                     <TypographyOverlay
+                      shotTitles={project.typography.shotTitles}
+                      typography={project.typography} styleLayout={style.typography} asset={inspected} slot={meta.slot}
                       text={meta.copy}
                       isClosing={meta.isClosing}
                       ink={ink}
@@ -607,6 +493,17 @@ export const StillsQcTab: React.FC<Props> = ({
                   onChange={(e) => onUpdateAsset(inspected.id, { zhTitle: e.target.value })}
                 />
               </div>
+              {project.typography.bilingual && (
+                <div className="field">
+                  <label htmlFor="shot-title-en">镜头英文标题</label>
+                  <input
+                    id="shot-title-en"
+                    className="input"
+                    value={inspected.enTitle}
+                    onChange={(e) => onUpdateAsset(inspected.id, { enTitle: e.target.value })}
+                  />
+                </div>
+              )}
               <div className="field">
                 <label>审核修改意见（导出修改清单发给 AI）</label>
                 <input

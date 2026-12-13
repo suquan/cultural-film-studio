@@ -89,6 +89,20 @@ const ShotLayer: React.FC<{
   );
 };
 
+export function filmOpacity(frame: number, canvas: ProjectData["canvas"]): number {
+  // 旧工程保留淡入。关闭时，播放器停在第零帧也能看到完整画面。
+  const opening = canvas.fadeIn === false
+    ? 1
+    : interpolate(frame, [0, 5], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
+  return (
+    opening *
+    interpolate(frame, [canvas.totalFrames - 16, canvas.totalFrames - 1], [1, 0], {
+      extrapolateLeft: "clamp",
+      extrapolateRight: "clamp",
+    })
+  );
+}
+
 export const ArcFilm: React.FC<ArcFilmInputProps> = ({
   project,
   assetBaseUrl,
@@ -109,12 +123,7 @@ export const ArcFilm: React.FC<ArcFilmInputProps> = ({
   const activeSlot = activeIdx >= 0 ? slots[activeIdx] : undefined;
   const activeAsset = activeIdx >= 0 ? assetsById[order[activeIdx]] : undefined;
 
-  const masterFade =
-    interpolate(frame, [0, 5], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" }) *
-    interpolate(frame, [canvas.totalFrames - 16, canvas.totalFrames - 1], [1, 0], {
-      extrapolateLeft: "clamp",
-      extrapolateRight: "clamp",
-    });
+  const masterFade = filmOpacity(frame, canvas);
 
   const activeAudioRel = audio.masteredFile || audio.sourceFile;
   const audioUrl = activeAudioRel ? resolveAssetUrl(assetBaseUrl, activeAudioRel) : null;
@@ -136,6 +145,12 @@ export const ArcFilm: React.FC<ArcFilmInputProps> = ({
   return (
     <AbsoluteFill style={{ backgroundColor: "#050608" }}>
       <style>{`
+        @font-face {
+          font-family: 'ZhuqueFilm';
+          src: url('${fontUrl.replace(/[^/]+$/, "ZhuqueFangsong-Regular.ttf")}') format('truetype');
+          font-weight: 400;
+          font-style: normal;
+        }
         @font-face {
           font-family: 'NewsreaderLocal';
           src: url('${fontUrl}') format('truetype');

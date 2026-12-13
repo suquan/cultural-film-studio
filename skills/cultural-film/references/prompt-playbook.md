@@ -18,6 +18,8 @@
 
 ## 二、8 大品类黄金锁弧英文 Prompt 范例（可直接套改地域元素）
 
+以主文件的几何约束为准，使用下方示范时按当前机位和题材调整，避免把示例中的独立细节复制到无关镜头。终幕低弧示例低于默认主弧，实际出图时按工程黄弧统一弧顶坐标，避免在同一条提示词中给出冲突高度。
+
 每条 Prompt 生成时**必须先在开头拼上 `SKILL.md` 第三节的 `ANTI_AI_ARC_STYLE` + `UPPER_LIGHT` 或 `UPPER_DARK`**，再接下面对应的具体场景描述：
 
 ### 1. 自然山河凸弧（沙脊 / 茶山 / 雪坡 · 亮底或暗底）
@@ -77,7 +79,7 @@ Rising 100% edge-to-edge across the lower half along the exact wide convex arc (
 Filling y=0%-48% is spotless, calm, softly bright pure-white cleanroom negative space completely uncluttered.
 ```
 
-### 8. 终幕 4 秒宁静落版（`#36` 专用：低弧静水 + 50% 以上纯净天光）
+### 8. 终幕 4 秒宁静落版（`closing` 槽位，经典 36 卡为 `#36`，低弧静水 + 50% 以上纯净天光）
 ```text
 SUBJECT (CLOSING SERENE LOCKUP — LIGHT OR DARK):
 Serene, poetic wide-angle 35mm cinema twilight photograph of an iconic single-arch ancient stone bridge / tranquil crescent bay water horizon.

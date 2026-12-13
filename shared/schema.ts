@@ -1,4 +1,10 @@
 import { z } from "zod";
+import { STORED_PRESET_KEYS } from "./presetKeys";
+import { VISUAL_STYLE_IDS } from "./visualStyles";
+
+
+export const RenderModeSchema = z.enum(["preview", "final"]);
+export type RenderMode = z.infer<typeof RenderModeSchema>;
 
 export const PolaritySchema = z.enum(["L", "D"]);
 export type Polarity = z.infer<typeof PolaritySchema>;
@@ -79,6 +85,7 @@ export const AssetItemSchema = z.object({
   id: z.string(),
   zhTitle: z.string(),
   enTitle: z.string().default(""),
+  titlePosition: z.enum(["left", "center"]).optional(),
   area: z.string().default(""),
   /** Director storyboard description / arc rationale (separate from user qcNote feedback) */
   shotBrief: z.string().default(""),
@@ -143,6 +150,8 @@ export type DirectorPlan = z.infer<typeof DirectorPlanSchema>;
 
 export const ProjectSchema = z.object({
   schemaVersion: z.string().default("1.1.0"),
+  styleId: z.enum(VISUAL_STYLE_IDS).optional(),
+
   meta: z.object({
     id: z.string(),
     title: z.string(),
@@ -160,6 +169,8 @@ export const ProjectSchema = z.object({
     arcApexY: z.number().default(560),
     arcRadius: z.number().default(2200),
     filmGrainOpacity: z.number().default(0.045),
+    fadeIn: z.boolean().optional(),
+    guide: z.literal("circle").optional(),
   }),
   audio: z.object({
     sourceFile: z.string(),
@@ -168,9 +179,13 @@ export const ProjectSchema = z.object({
     durationSec: z.number().default(24.04),
     lufs: z.number().nullable().default(-14.0),
     truePeakDb: z.number().nullable().default(-1.0),
-    activePresetId: z.enum(["36", "28", "26", "24", "custom"]).default("36"),
+    activePresetId: z.enum([...STORED_PRESET_KEYS, "custom"]).default("36"),
   }),
   typography: z.object({
+    shotTitles: z.boolean().optional(),
+    bilingual: z.boolean().optional(),
+    roundMatch: z.boolean().optional(),
+    signature: z.object({ zh: z.string(), en: z.string() }).optional(),
     startFrame: z.number().default(279),
     endFrame: z.number().default(476),
     startPx: z.number().default(74),
@@ -191,6 +206,7 @@ export const ProjectSchema = z.object({
   lastRender: z
     .object({
       mp4File: z.string(),
+      mode: RenderModeSchema.optional(),
       renderedAt: z.string(),
       sizeBytes: z.number(),
       qcFrames: z
@@ -212,6 +228,12 @@ export const ProjectSchema = z.object({
 });
 
 export type ProjectData = z.infer<typeof ProjectSchema>;
+
+// 预览、调序和导出共用同一条取字规则。保留分幕文案，以便随时切换回来。
+export function shotCopy(typography: ProjectData["typography"], slot?: TimelineSlot, asset?: AssetItem) {
+  if (typography.shotTitles) return asset?.zhTitle.trim() || "";
+  return slot && slot.textGroup !== "none" ? typography.acts[slot.textGroup] || "" : "";
+}
 
 export interface ArcFilmInputProps {
   project: ProjectData;

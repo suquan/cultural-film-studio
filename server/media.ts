@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import type { Polarity, ProjectData, TimelineSlot } from "../shared/schema";
+import { shotCopy, type Polarity, type ProjectData, type TimelineSlot } from "../shared/schema";
 import { detectChromeExecutable } from "./paths";
 
 const execFileAsync = promisify(execFile);
@@ -535,7 +535,8 @@ export async function scanDownloadsForMotionClips(
 export async function extractRenderedThreeFrameAudit(
   renderedMp4Path: string,
   project: ProjectData,
-  projectDir: string
+  projectDir: string,
+  outputMode?: "preview" | "final"
 ): Promise<NonNullable<ProjectData["lastRender"]>["qcFrames"]> {
   const outDir = path.join(projectDir, "out");
   fs.mkdirSync(outDir, { recursive: true });
@@ -560,7 +561,8 @@ export async function extractRenderedThreeFrameAudit(
     const relPaths: Record<string, string> = {};
     for (const pt of points) {
       const sec = Math.max(0, pt.frame / fps).toFixed(3);
-      const fname = `qc_slot${String(slot.slotIndex).padStart(2, "0")}_${asset.id}_${pt.key}.jpg`;
+      const prefix = outputMode ? `qc_${outputMode}_slot` : "qc_slot";
+    const fname = `${prefix}${String(slot.slotIndex).padStart(2, "0")}_${asset.id}_${pt.key}.jpg`;
       const absOut = path.join(outDir, fname);
       await execFileAsync("ffmpeg", [
         "-y", "-v", "error",
@@ -574,8 +576,7 @@ export async function extractRenderedThreeFrameAudit(
       relPaths[pt.key] = `out/${fname}`;
     }
 
-    const copy =
-      slot.textGroup === "none" ? "" : project.typography.acts[slot.textGroup] || "";
+    const copy = shotCopy(project.typography, slot, asset);
 
     results.push({
       slotIndex: slot.slotIndex,

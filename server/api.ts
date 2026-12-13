@@ -1,9 +1,12 @@
+import { AuditError, runStudioAudit } from "./audit";
 import fs from "node:fs";
 import path from "node:path";
 import express from "express";
 import multer from "multer";
-import { ProjectSchema, type AssetItem, type ProjectData } from "../shared/schema";
-import { TIMELINE_PRESETS, buildTimelineSlots, type PresetKey } from "../shared/presets";
+import { getVisualStyle, isVisualStyleId, VISUAL_STYLES } from "../shared/visualStyles";
+import { roundMatchDefaults, roundMatchTimeline } from "../shared/roundMatch";
+import { ProjectSchema, RenderModeSchema, type AssetItem, type ProjectData } from "../shared/schema";
+import { TIMELINE_PRESETS, buildTimelineSlots, getPresetKey, getSelectablePresetKey } from "../shared/presets";
 import {
   analyzeAudioWaveform,
   checkSystemDoctor,
@@ -20,12 +23,13 @@ import {
 } from "./media";
 import {
   PROJECTS_DIR,
+  REPO_ROOT,
   assertSafeSlug,
   ensureProjectSubdirs,
   getProjectDir,
   getProjectJsonPath,
 } from "./paths";
-import { getRenderEmitter, getRenderJob, startProjectRenderJob } from "./renderer";
+import { getRenderEmitter, getRenderJob, RenderRejectedError, startProjectRenderJob } from "./renderer";
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -41,7 +45,9 @@ function readProject(slug: string): ProjectData {
     throw new Error(`Project "${slug}" not found.`);
   }
   const raw = JSON.parse(fs.readFileSync(jsonPath, "utf-8"));
-  return ProjectSchema.parse(raw);
+  const project = ProjectSchema.parse(raw);
+  if (project.meta.id !== slug) throw new Error("目录名与工程 meta.id 不一致，请先核实工程。");
+  return project;
 }
 
 function writeProjectAtomic(slug: string, project: ProjectData): { project: ProjectData; projectMtimeMs: number } {
@@ -49,6 +55,7 @@ function writeProjectAtomic(slug: string, project: ProjectData): { project: Proj
     ...project,
     meta: { ...project.meta, updatedAt: new Date().toISOString() },
   });
+  if (valid.meta.id !== slug) throw new Error("工程 ID 与保存目录不一致。");
   const jsonPath = getProjectJsonPath(slug);
   const tmpPath = `${jsonPath}.tmp`;
   recentSelfWriteMs.set(slug, Date.now());
@@ -74,7 +81,7 @@ function getProjectDetailPayload(slug: string) {
   }
   const projectMtimeMs = Math.round(fs.statSync(getProjectJsonPath(slug)).mtimeMs);
   const fileMtimes = collectProjectFileMtimes(pDir);
-  return { project, waveform, fileMtimes, projectMtimeMs };
+  return { project, waveform, fileMtimes, projectMtimeMs, studioRoot: REPO_ROOT };
 }
 
 export function createApiRouter(getServerOrigin: () => string): express.Router {
@@ -100,7 +107,7 @@ export function createApiRouter(getServerOrigin: () => string): express.Router {
         const pJson = path.join(PROJECTS_DIR, e.name, "project.json");
         if (!fs.existsSync(pJson)) continue;
         try {
-          const data = ProjectSchema.parse(JSON.parse(fs.readFileSync(pJson, "utf-8")));
+          const data = readProject(e.name);
           list.push({
             id: data.meta.id,
             title: data.meta.title,
@@ -132,9 +139,17 @@ export function createApiRouter(getServerOrigin: () => string): express.Router {
       const slug = assertSafeSlug(String(req.body?.id || "").trim());
       const title = String(req.body?.title || slug).trim();
       const theme = String(req.body?.theme || title).trim();
-      const presetId: PresetKey = (["36", "28", "26", "24"] as const).includes(req.body?.presetId)
-        ? req.body.presetId
-        : "36";
+      const requestedStyle = req.body?.styleId;
+      if (requestedStyle !== undefined && !isVisualStyleId(requestedStyle)) {
+        res.status(400).json({error:"未知的视觉风格"});
+        return;
+      }
+      // 兼容只传圆形节奏预设的旧客户端。新客户端独立选择两者。
+      const styleId = requestedStyle ?? (req.body?.presetId === "round-match" ? "round-match" : "arc");
+      const profile = VISUAL_STYLES[styleId as keyof typeof VISUAL_STYLES];
+      const presetId = getSelectablePresetKey(req.body?.presetId) ?? "36";
+      const slots = buildTimelineSlots(presetId);
+      const round = styleId === "round-match" ? roundMatchDefaults(theme, slots) : undefined;
 
       const pDir = getProjectDir(slug);
       if (fs.existsSync(getProjectJsonPath(slug))) {
@@ -161,8 +176,9 @@ export function createApiRouter(getServerOrigin: () => string): express.Router {
       const now = new Date().toISOString();
       const project: ProjectData = {
         schemaVersion: "1.1.0",
+        styleId: profile.id,
         meta: { id: slug, title, theme, createdAt: now, updatedAt: now },
-        directorPlan: { logline: "", visualTone: "", acts: [], musicPrompts: [] },
+        directorPlan: round?.directorPlan ?? { logline: "", visualTone: "", acts: [], musicPrompts: [] },
         canvas: {
           width: 1920,
           height: 1080,
@@ -172,6 +188,7 @@ export function createApiRouter(getServerOrigin: () => string): express.Router {
           arcApexY: 560,
           arcRadius: 2200,
           filmGrainOpacity: 0.045,
+          ...(round ? {fadeIn:false} : {}),
         },
         audio: {
           sourceFile: audioSource,
@@ -194,6 +211,7 @@ export function createApiRouter(getServerOrigin: () => string): express.Router {
             act3_c: "discover",
             closing: theme,
           },
+          ...round?.typography,
         },
         exportWatermark: {
           enabled: false,
@@ -203,7 +221,7 @@ export function createApiRouter(getServerOrigin: () => string): express.Router {
           opacity: 0.4,
         },
         order: [],
-        slots: buildTimelineSlots(presetId),
+        slots: round?.slots ?? slots,
         assets: [],
         lastRender: null,
       };
@@ -222,6 +240,24 @@ export function createApiRouter(getServerOrigin: () => string): express.Router {
       res.json(getProjectDetailPayload(slug));
     } catch (err) {
       res.status(404).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  router.post("/projects/:id/audit", async (req, res) => {
+    if (!req.is("application/json")) {
+      res.status(400).json({error: "请通过工作台提交当前的工程版本。"});
+      return;
+    }
+    try {
+      const slug = assertSafeSlug(String(req.params.id));
+      const report = await runStudioAudit(slug, req.body?.expectedMtimeMs);
+      res.json(report);
+    } catch (error) {
+      if (error instanceof AuditError) {
+        res.status(error.status).json({error: error.message});
+      } else {
+        res.status(500).json({error: "检查未完成，请核实工程格式、静图与本机 FFmpeg。"});
+      }
     }
   });
 
@@ -425,13 +461,7 @@ export function createApiRouter(getServerOrigin: () => string): express.Router {
       const fps = project.canvas.fps || 24;
       const targetSec = Math.min(Math.max(15, durationSec), 30);
       const totalFrames = Math.round(targetSec * fps);
-      const presetKey: PresetKey = (["36", "28", "26", "24"] as const).includes(
-        project.audio.activePresetId as PresetKey
-      )
-        ? (project.audio.activePresetId as PresetKey)
-        : targetSec <= 21.5
-          ? "26"
-          : "36";
+      const presetKey = getPresetKey(project.audio.activePresetId) ?? (targetSec <= 21.5 ? "26" : "36");
       const scaledSlots = buildTimelineSlots(presetKey, totalFrames);
       const { slots: snappedSlots } = await snapSlotsToRealDrumOnsets(abs, scaledSlots, totalFrames, fps);
 
@@ -456,7 +486,9 @@ export function createApiRouter(getServerOrigin: () => string): express.Router {
           startFrame: firstTextSlot ? firstTextSlot.startFrame : project.typography.startFrame,
           endFrame: closingSlot ? Math.max(1, closingSlot.startFrame - 1) : project.typography.endFrame,
         },
-        slots: snappedSlots,
+        ...(getVisualStyle(project).id === "round-match"
+          ? roundMatchTimeline(snappedSlots, project)
+          : { slots: snappedSlots }),
       });
 
       res.json(getProjectDetailPayload(slug));
@@ -476,14 +508,12 @@ export function createApiRouter(getServerOrigin: () => string): express.Router {
         return;
       }
       const absAudio = path.join(getProjectDir(slug), activeAudioRel);
-      const presetId: PresetKey = (["36", "28", "26", "24"] as const).includes(req.body?.presetId)
-        ? req.body.presetId
-        : "26";
+      const presetId = getPresetKey(req.body?.presetId) ?? "26";
       const fps = project.canvas.fps || 24;
       const requestedSec = Number(req.body?.targetDurationSec || 0);
       const actualDur = project.audio.durationSec || 24.04;
       const targetSec =
-        requestedSec >= 12 ? Math.min(requestedSec, actualDur) : Math.min(actualDur, presetId === "36" ? 24.04 : 20.0);
+        requestedSec >= 12 ? Math.min(requestedSec, actualDur) : Math.min(actualDur, presetId === "36" || presetId === "round-match" ? 24.04 : 20.0);
       const totalFrames = Math.round(targetSec * fps);
 
       const baseSlots = buildTimelineSlots(presetId, totalFrames);
@@ -518,7 +548,9 @@ export function createApiRouter(getServerOrigin: () => string): express.Router {
           startFrame: firstTextSlot ? firstTextSlot.startFrame : project.typography.startFrame,
           endFrame: closingSlot ? Math.max(1, closingSlot.startFrame - 1) : project.typography.endFrame,
         },
-        slots: snappedSlots,
+        ...(getVisualStyle(project).id === "round-match"
+          ? roundMatchTimeline(snappedSlots, project)
+          : { slots: snappedSlots }),
         order: nextOrder,
       });
 
@@ -765,10 +797,11 @@ export function createApiRouter(getServerOrigin: () => string): express.Router {
         res.status(400).json({ error: "该项目暂无可用分镜素材，请先上传静图" });
         return;
       }
-      const job = startProjectRenderJob(slug, project, getServerOrigin());
+      const mode = RenderModeSchema.parse(req.body?.mode ?? "preview");
+      const job = startProjectRenderJob(slug, project, getServerOrigin(), mode);
       res.status(202).json(job);
     } catch (err) {
-      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+      res.status(err instanceof RenderRejectedError ? 409 : 400).json({ error: err instanceof Error ? err.message : String(err) });
     }
   });
 

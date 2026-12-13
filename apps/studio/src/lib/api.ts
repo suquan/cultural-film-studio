@@ -1,3 +1,5 @@
+import type { RenderMode } from "@shared/schema";
+import type { VisualStyleId } from "@shared/visualStyles";
 import type { PresetKey } from "@shared/presets";
 import type { ProjectData } from "@shared/schema";
 
@@ -12,7 +14,26 @@ export interface ProjectSummary {
   durationSec: number;
 }
 
+export interface StudioAudit {
+  styleId: VisualStyleId;
+  skillName: string;
+  generatedAt: string;
+  sheets: string[];
+}
+
+export async function createAudit(projectId: string, expectedMtimeMs: number): Promise<StudioAudit> {
+  const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/audit`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({expectedMtimeMs}),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "拼图生成失败");
+  return data;
+}
+
 export interface ProjectDetailResponse {
+  studioRoot: string;
   project: ProjectData;
   waveform: number[];
   fileMtimes: Record<string, number>;
@@ -84,6 +105,7 @@ export async function createProject(payload: {
   title: string;
   theme: string;
   presetId: PresetKey;
+  styleId?: VisualStyleId;
 }): Promise<ProjectDetailResponse> {
   const res = await fetch("/api/projects", {
     method: "POST",
@@ -285,9 +307,11 @@ export async function ingestMotionClips(
   return data;
 }
 
-export async function startRender(projectId: string): Promise<RenderStatus> {
+export async function startRender(projectId: string, mode: RenderMode = "preview"): Promise<RenderStatus> {
   const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/render`, {
     method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({mode}),
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error || "启动渲染失败");

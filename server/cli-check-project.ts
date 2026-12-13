@@ -1,5 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
+import { getVisualStyle } from "../shared/visualStyles";
+import { inspectProject } from "../shared/projectReview";
+import { findMissingProjectFiles, getFinalExportIssues } from "./projectValidation";
 import { ProjectSchema } from "../shared/schema";
 import { analyzeAudioWaveform, detectImagePolarity } from "./media";
 import { assertSafeSlug, getProjectDir, getProjectJsonPath } from "./paths";
@@ -8,6 +11,7 @@ async function main() {
   const idx = process.argv.indexOf("--project");
   const slug = assertSafeSlug(idx >= 0 && process.argv[idx + 1] ? process.argv[idx + 1] : "demo-china");
   const fixPolarity = process.argv.includes("--fix-polarity");
+  const requireApproved = process.argv.includes("--require-approved");
   const jsonPath = getProjectJsonPath(slug);
   const pDir = getProjectDir(slug);
 
@@ -19,51 +23,29 @@ async function main() {
   const raw = JSON.parse(fs.readFileSync(jsonPath, "utf-8"));
   const project = ProjectSchema.parse(raw);
 
-  const missing: string[] = [];
+  const missing = findMissingProjectFiles(project,pDir,requireApproved);
   let updated = false;
 
   for (const a of project.assets) {
     const stillAbs = path.join(pDir, a.stillFile);
-    if (!fs.existsSync(stillAbs)) {
-      missing.push(`still missing: #${a.id} -> ${a.stillFile}`);
-    } else if (fixPolarity) {
+    if (fixPolarity && fs.existsSync(stillAbs)) {
       const detected = await detectImagePolarity(stillAbs);
       if (detected !== a.polarity) {
         a.polarity = detected;
         updated = true;
       }
     }
-    if (a.motion.videoFile && !fs.existsSync(path.join(pDir, a.motion.videoFile))) {
-      missing.push(`video missing: #${a.id} -> ${a.motion.videoFile}`);
-    }
   }
 
   const audioRel = project.audio.masteredFile || project.audio.sourceFile;
   if (audioRel) {
     const audioAbs = path.join(pDir, audioRel);
-    if (!fs.existsSync(audioAbs)) {
-      missing.push(`audio missing: ${audioRel}`);
-    } else if (!project.audio.waveformFile || !fs.existsSync(path.join(pDir, project.audio.waveformFile))) {
+    if (fs.existsSync(audioAbs) && (!project.audio.waveformFile || !fs.existsSync(path.join(pDir, project.audio.waveformFile)))) {
       const wfRel = "audio/waveform.json";
       const info = await analyzeAudioWaveform(audioAbs, path.join(pDir, wfRel));
       project.audio.waveformFile = wfRel;
       project.audio.durationSec = info.durationSec;
       updated = true;
-    }
-  }
-
-  if (project.exportWatermark.enabled) {
-    if (
-      project.exportWatermark.lightBgLogo &&
-      !fs.existsSync(path.join(pDir, project.exportWatermark.lightBgLogo))
-    ) {
-      missing.push(`watermark lightBgLogo missing: ${project.exportWatermark.lightBgLogo}`);
-    }
-    if (
-      project.exportWatermark.darkBgLogo &&
-      !fs.existsSync(path.join(pDir, project.exportWatermark.darkBgLogo))
-    ) {
-      missing.push(`watermark darkBgLogo missing: ${project.exportWatermark.darkBgLogo}`);
     }
   }
 
@@ -96,14 +78,29 @@ async function main() {
       `   ⚠️ Watermark: enabled, but no user logo uploaded yet (no default logo is bundled; exported MP4 will have no watermark)`
     );
   }
+  const style = getVisualStyle(project);
+  console.log(`   视觉风格：${style.label} · ${style.guideName} · $${style.skillName}`);
   if (missing.length) {
     console.error(`\n⚠️ Missing files (${missing.length}):`);
     missing.forEach((m) => console.error(`   - ${m}`));
     process.exit(2);
   }
-  const auditSheet1 = path.join(pDir, "work", "audit_arc_01.jpg");
+  const review = inspectProject(project);
+  for (const item of style.reviewItems) console.log("   人工审图 · " + item);
+  for (const issue of review.timelineIssues) console.log("   时间线提示 · " + issue);
+  console.log(`   在用素材中有 ${review.unapproved.length} 个待审或待修，详见审图页`);
+  if (requireApproved) {
+    const issues = getFinalExportIssues(project,pDir);
+    if (issues.length) {
+      for (const issue of issues) console.error("   正式导出阻塞 · " + issue);
+      process.exit(3);
+    }
+    console.log("   正式导出检查通过");
+  }
+  const guide = style.guide;
+  const auditSheet1 = path.join(pDir, "work", `audit_${guide}_01.jpg`);
   if (project.assets.length > 0 && !fs.existsSync(auditSheet1)) {
-    console.log(`\n📐 Reminder: Gate-2 arc audit sheets not generated yet! Run:`);
+    console.log(`\n📐 提示：当前风格的审图拼图尚未生成 Run:`);
     console.log(`   npm run audit-sheets -- --project ${slug}`);
   }
   console.log(`\n🔗 Studio Deep Links (make sure \`npm run studio\` is running):`);

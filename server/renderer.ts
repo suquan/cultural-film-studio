@@ -3,13 +3,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { bundle } from "@remotion/bundler";
 import { renderMedia, selectComposition } from "@remotion/renderer";
-import type { ArcFilmInputProps, ProjectData } from "../shared/schema";
+import { ProjectSchema, type ArcFilmInputProps, type ProjectData, type RenderMode } from "../shared/schema";
+import { getFinalExportIssues, renderInputVersion } from "./projectValidation";
 import { extractRenderedThreeFrameAudit } from "./media";
 import { ENGINE_ENTRY, detectChromeExecutable, getProjectDir, getProjectJsonPath } from "./paths";
 
 export interface RenderJobState {
   jobId: string;
   projectId: string;
+  mode: RenderMode;
   status: "queued" | "bundling" | "rendering" | "auditing" | "done" | "error";
   progress: number;
   message: string;
@@ -39,15 +41,28 @@ function updateJob(jobId: string, patch: Partial<RenderJobState>): RenderJobStat
   return next;
 }
 
+export class RenderRejectedError extends Error {}
+
 export function startProjectRenderJob(
   projectId: string,
   project: ProjectData,
-  serverOrigin: string
+  serverOrigin: string,
+  mode: RenderMode = "preview"
 ): RenderJobState {
+  const projectDir = getProjectDir(projectId);
+  if (mode === "final") {
+    const issues = getFinalExportIssues(project,projectDir);
+    if (issues.length) throw new RenderRejectedError(issues.join("；"));
+  }
+  if ([...jobs.values()].some(job => job.projectId === projectId && job.status !== "done" && job.status !== "error")) {
+    throw new RenderRejectedError("该工程已有渲染正在运行");
+  }
+  const version = mode === "final" ? renderInputVersion(project,projectDir) : undefined;
   const jobId = `render_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const initial: RenderJobState = {
     jobId,
     projectId,
+    mode,
     status: "queued",
     progress: 2,
     message: "初始化 Remotion 渲染管线...",
@@ -55,7 +70,7 @@ export function startProjectRenderJob(
   jobs.set(jobId, initial);
   emitters.set(jobId, new EventEmitter());
 
-  void runRenderPipeline(jobId, projectId, project, serverOrigin);
+  void runRenderPipeline(jobId, projectId, project, serverOrigin, mode, version);
   return initial;
 }
 
@@ -63,14 +78,20 @@ async function runRenderPipeline(
   jobId: string,
   projectId: string,
   project: ProjectData,
-  serverOrigin: string
+  serverOrigin: string,
+  mode: RenderMode,
+  version?: string
 ): Promise<void> {
+  let intermediate: string | undefined;
+  let metadataTemp: string | undefined;
   try {
     const projectDir = getProjectDir(projectId);
     const outDir = path.join(projectDir, "out");
     fs.mkdirSync(outDir, { recursive: true });
-    const mp4Rel = `out/${projectId}_master.mp4`;
+    const suffix = mode === "final" ? "master" : "preview";
+    const mp4Rel = `out/${projectId}_${suffix}.mp4`;
     const mp4Abs = path.join(projectDir, mp4Rel);
+    intermediate = path.join(outDir, `.${jobId}.mp4`);
 
     if (!cachedServeUrl) {
       updateJob(jobId, {
@@ -136,7 +157,7 @@ async function runRenderPipeline(
       codec: "h264",
       crf: 16,
       pixelFormat: "yuv420p",
-      outputLocation: mp4Abs,
+      outputLocation: intermediate,
       inputProps: inputProps as unknown as Record<string, unknown>,
       browserExecutable,
       onProgress: ({ progress, renderedFrames }) => {
@@ -155,22 +176,36 @@ async function runRenderPipeline(
       message: "正在抽取全部动态镜「起 / 中 / 尾」三帧叠字防撞核验表...",
     });
 
-    const qcFrames = await extractRenderedThreeFrameAudit(mp4Abs, project, projectDir);
-    const stat = fs.statSync(mp4Abs);
-
-    // Persist lastRender metadata into project.json
+    const qcFrames = await extractRenderedThreeFrameAudit(intermediate, project, projectDir, mode);
+    const stat = fs.statSync(intermediate);
     const jsonPath = getProjectJsonPath(projectId);
+    // 只更新最新工程的导出记录，保留渲染期间的编辑。
+    const latest = ProjectSchema.parse(JSON.parse(fs.readFileSync(jsonPath,"utf8")));
+    if (mode === "final") {
+      const issues = getFinalExportIssues(latest,projectDir);
+      if (issues.length) throw new RenderRejectedError(issues.join("；"));
+      if (renderInputVersion(latest,projectDir) !== version) {
+        throw new RenderRejectedError("正式渲染期间工程或素材已变更，请核对后重新导出");
+      }
+    }
+    const renderedAt = new Date().toISOString();
     const updatedProject: ProjectData = {
-      ...project,
-      meta: { ...project.meta, updatedAt: new Date().toISOString() },
+      ...latest,
+      meta: { ...latest.meta, updatedAt: renderedAt },
       lastRender: {
         mp4File: mp4Rel,
-        renderedAt: new Date().toISOString(),
+        mode,
+        renderedAt,
         sizeBytes: stat.size,
         qcFrames,
       },
     };
-    fs.writeFileSync(jsonPath, JSON.stringify(updatedProject, null, 2), "utf-8");
+    metadataTemp = `${jsonPath}.${jobId}.tmp`;
+    fs.writeFileSync(metadataTemp, JSON.stringify(updatedProject,null,2), "utf8");
+    fs.renameSync(intermediate,mp4Abs);
+    intermediate = undefined;
+    fs.renameSync(metadataTemp,jsonPath);
+    metadataTemp = undefined;
 
     updateJob(jobId, {
       status: "done",
@@ -187,5 +222,8 @@ async function runRenderPipeline(
       message: `渲染失败：${msg}`,
       error: msg,
     });
+  } finally {
+    if (intermediate) fs.rmSync(intermediate,{force:true});
+    if (metadataTemp) fs.rmSync(metadataTemp,{force:true});
   }
 }

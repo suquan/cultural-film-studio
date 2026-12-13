@@ -1,7 +1,12 @@
 import React from "react";
+import { RoundMatchTitle } from "@shared/RoundMatchTitle";
+import type { TypographyLayout } from "@shared/visualStyles";
+import { ShotTitle, type TitleLayout } from "@shared/ShotTitle";
 
-interface TypographyOverlayProps {
+interface TypographyOverlayProps extends TitleLayout {
+  styleLayout?: TypographyLayout;
   text: string;
+  shotTitles?: boolean;
   isClosing: boolean;
   ink: "white" | "black";
   fontSize: number;
@@ -46,14 +51,22 @@ function computeCurvedGlyphs(text: string, fontSize: number, baselineY: number, 
 
 export const TypographyOverlay: React.FC<TypographyOverlayProps> = ({
   text,
+  shotTitles,
   isClosing,
   ink,
   fontSize,
   baselineY = 516,
   arcRadius = 3400,
   show,
+  styleLayout,
+  ...layout
 }) => {
   if (!show || !text) return null;
+  if (!shotTitles && (styleLayout === "center" || (!styleLayout && layout.typography?.roundMatch))) {
+    return <RoundMatchTitle text={text} isClosing={isClosing} ink={isClosing ? ink : "white"}
+      english={layout.typography?.signature?.en} />;
+  }
+  if (shotTitles) return <ShotTitle text={text} ink={ink} {...layout} />;
   const hasCjk = CJK_RE.test(text);
   const fill = ink === "white" ? "#EFECE3" : "#1A1815";
   const opacity = ink === "white" ? 0.96 : 0.91;
