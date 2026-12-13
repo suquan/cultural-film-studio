@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { ShieldCheck, X } from "lucide-react";
 import { BRAND_CONFIG } from "@shared/brand.config";
+import { VISUAL_STYLE_IDS, VISUAL_STYLES, type VisualStyleId } from "@shared/visualStyles";
 import { PRESET_KEYS, TIMELINE_PRESETS, type PresetKey } from "@shared/presets";
 
 interface LicenseModalProps {
@@ -64,13 +65,14 @@ export const LicenseModal: React.FC<LicenseModalProps> = ({ onClose }) => {
 
 interface NewProjectModalProps {
   onClose: () => void;
-  onCreate: (payload: { id: string; title: string; theme: string; presetId: PresetKey }) => Promise<void>;
+  onCreate: (payload: { id: string; title: string; theme: string; presetId: PresetKey; styleId: VisualStyleId }) => Promise<void>;
 }
 
 export const NewProjectModal: React.FC<NewProjectModalProps> = ({ onClose, onCreate }) => {
   const [slug, setSlug] = useState("kyoto-arc-film");
   const [title, setTitle] = useState("京都 · 锁弧短片");
   const [theme, setTheme] = useState("Kyoto");
+  const [styleId, setStyleId] = useState<VisualStyleId>("arc");
   const [presetId, setPresetId] = useState<PresetKey>("36");
   const [busy, setBusy] = useState(false);
 
@@ -78,7 +80,7 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({ onClose, onCre
     e.preventDefault();
     setBusy(true);
     try {
-      await onCreate({ id: slug.trim(), title: title.trim(), theme: theme.trim(), presetId });
+      await onCreate({ id: slug.trim(), title: title.trim(), theme: theme.trim(), presetId, styleId });
       onClose();
     } finally {
       setBusy(false);
@@ -116,7 +118,18 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({ onClose, onCre
           <input className="input" value={theme} onChange={(e) => setTheme(e.target.value)} required />
         </div>
         <div className="field">
-          <label htmlFor="project-template">项目模板</label>
+          <label htmlFor="project-style">视觉风格</label>
+          <select id="project-style" className="select" value={styleId} onChange={(e) => {
+            const selected = e.target.value as VisualStyleId;
+            setStyleId(selected);
+            setPresetId(VISUAL_STYLES[selected].suggestedPreset);
+          }}>
+            {VISUAL_STYLE_IDS.map((id) => <option key={id} value={id}>{VISUAL_STYLES[id].label}</option>)}
+          </select>
+          <p>{VISUAL_STYLES[styleId].description}</p>
+        </div>
+        <div className="field">
+          <label htmlFor="project-template">节奏模板</label>
           <select id="project-template" className="select" value={presetId} onChange={(e) => setPresetId(e.target.value as PresetKey)}>
             {PRESET_KEYS.map((k) => (
               <option key={k} value={k}>
@@ -124,7 +137,6 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({ onClose, onCre
               </option>
             ))}
           </select>
-          {presetId === "round-match" && <p>中央圆接镜，先慢后快，最终以城市大景和片名收尾。</p>}
         </div>
 
         <div className="flex-row" style={{ justifyContent: "flex-end" }}>

@@ -24,7 +24,3 @@ export function roundMatchDefaults(theme: string): {
     },
   };
 }
-
-export function roundMatchStillInstructions(projectId: string, count: number): string {
-  return `按 projects/${projectId}/project.json 里的圆形接镜模板、镜头用途和数量，补齐 ${count} 张 16∶9 无字图。以真实地标、物产或生活用品为内容，主体圆心大致落在画面中心，直径随景别调整。由实景大景开场、用有连续圆心的镜头换景、以城市夜景落版。用工作台的圆心参考图检查相邻镜头，字幕在工程里独立添加。`;
-}

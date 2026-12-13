@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { continueRender, delayRender, interpolate } from "remotion";
-import { RoundMatchTitle } from "../../shared/RoundMatchTitle";
+import { VisualStyleTitle } from "../../shared/VisualStyleTitle";
+import { getVisualStyle } from "../../shared/visualStyles";
 import { ShotTitle } from "../../shared/ShotTitle";
 import { shotCopy, type AssetItem, type ProjectData, type TimelineSlot } from "../../shared/schema";
 
@@ -97,6 +98,7 @@ export const OpusTypography: React.FC<OpusTypographyProps> = ({
   project,
   globalFrame,
 }) => {
+  const styleLayout = getVisualStyle(project).typography;
   const [fontReady, setFontReady] = useState(false);
   const [handle] = useState(() => delayRender("Waiting for NewsreaderLocal font"));
 
@@ -110,7 +112,7 @@ export const OpusTypography: React.FC<OpusTypographyProps> = ({
     };
     if (typeof document !== "undefined" && "fonts" in document) {
       const fonts = [document.fonts.load("485 120px 'NewsreaderLocal'")];
-      if (project.typography.bilingual || project.typography.roundMatch) fonts.push(document.fonts.load("400 56px 'ZhuqueFilm'", "随州"));
+      if (project.typography.bilingual || styleLayout !== "original") fonts.push(document.fonts.load("400 56px 'ZhuqueFilm'", "随州"));
       Promise.all(fonts)
         .then(() => document.fonts.ready)
         .then(done)
@@ -121,7 +123,7 @@ export const OpusTypography: React.FC<OpusTypographyProps> = ({
     return () => {
       alive = false;
     };
-  }, [handle, project.typography.bilingual, project.typography.roundMatch]);
+  }, [handle, project.typography.bilingual, styleLayout]);
 
   const typo = project.typography;
   const canvas = project.canvas;
@@ -150,7 +152,7 @@ export const OpusTypography: React.FC<OpusTypographyProps> = ({
   const baselineY = activeSlot?.baselineY ?? (isClosing ? 368 : 520);
 
   const glyphs = useMemo(() => {
-    if (typo.shotTitles || typo.roundMatch || !copy || isClosing) return [];
+    if (typo.shotTitles || styleLayout !== "original" || !copy || isClosing) return [];
     return measureCurvedGlyphs(
       copy,
       continuousFontSize,
@@ -160,15 +162,17 @@ export const OpusTypography: React.FC<OpusTypographyProps> = ({
       trackingEm,
       fontReady
     );
-  }, [typo.shotTitles, typo.roundMatch, copy, isClosing, continuousFontSize, canvas.arcCx, typo.arcRadius, baselineY, trackingEm, fontReady]);
+  }, [typo.shotTitles, styleLayout, copy, isClosing, continuousFontSize, canvas.arcCx, typo.arcRadius, baselineY, trackingEm, fontReady]);
 
   if (!copy) return null;
 
   const isLightInk = (activeAsset?.polarity ?? "D") === "D";
+  if (styleLayout === "left" || (!typo.shotTitles && styleLayout === "center")) {
+    return <VisualStyleTitle layout={styleLayout} text={copy} isClosing={isClosing}
+      ink={isLightInk ? "white" : "black"} typography={typo} asset={activeAsset} />;
+  }
   if (typo.shotTitles) return <ShotTitle text={copy} ink={isLightInk ? "white" : "black"}
     typography={typo} asset={activeAsset} slot={activeSlot} frame={globalFrame} />;
-  if (typo.roundMatch) return <RoundMatchTitle text={copy} isClosing={isClosing}
-    ink={!isClosing || isLightInk ? "white" : "black"} english={typo.signature?.en} />;
   const fillColor = isLightInk ? "#EFECE3" : "#1A1815";
   const inkOpacity = isLightInk ? 0.96 : 0.91;
 

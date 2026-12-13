@@ -1,3 +1,4 @@
+import type { VisualStyleId } from "@shared/visualStyles";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -566,6 +567,7 @@ export default function App() {
     title: string;
     theme: string;
     presetId: PresetKey;
+    styleId?: VisualStyleId;
   }) => {
     const created = await createProject(payload);
     await refreshProjectList();

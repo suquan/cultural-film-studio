@@ -1,9 +1,10 @@
 import React, { useMemo, useRef, useState } from "react";
 import { CheckCheck, ChevronLeft, ChevronRight, Compass, Copy, Eye, Play, Type, Upload, X } from "lucide-react";
-import { buildMasterArcSvgPath, shotCopy, type AssetItem, type ProjectData, type QcStatus } from "@shared/schema";
+import { shotCopy, type AssetItem, type ProjectData, type QcStatus } from "@shared/schema";
 import { projectAssetUrl, uploadStills, type ProjectDetailResponse } from "../lib/api";
 import { TypographyOverlay } from "./TypographyOverlay";
-import { ROUND_MATCH_GUIDE, roundMatchStillInstructions } from "@shared/roundMatch";
+import { describeStillWork, getVisualStyle } from "@shared/visualStyles";
+import { CompositionGuide } from "./CompositionGuide";
 
 interface Props {
   project: ProjectData;
@@ -41,18 +42,8 @@ export const StillsQcTab: React.FC<Props> = ({
   const batchInputRef = useRef<HTMLInputElement | null>(null);
   const replaceInputRef = useRef<HTMLInputElement | null>(null);
 
-  const circleGuide = project.canvas.guide === "circle";
+  const style = getVisualStyle(project);
   const fps = project.canvas.fps || 24;
-  const arcPath = useMemo(
-    () =>
-      buildMasterArcSvgPath(
-        project.canvas.arcCx,
-        project.canvas.arcApexY,
-        project.canvas.arcRadius,
-        project.canvas.width
-      ),
-    [project.canvas]
-  );
 
   // Map each asset ID to its currently assigned timeline slot & index
   const slotInfoByAssetId = useMemo(() => {
@@ -88,9 +79,9 @@ export const StillsQcTab: React.FC<Props> = ({
 
   const copyGenerateMissingPrompt = () => {
     const missing = project.assets.filter((a) => !fileMtimes[a.stillFile]);
-    if (circleGuide) {
-      navigator.clipboard?.writeText(roundMatchStillInstructions(project.meta.id, missing.length));
-      onToast("已复制圆形接镜的补图说明");
+    if (style.id !== "arc") {
+      navigator.clipboard?.writeText(describeStillWork(project, missing.length));
+      onToast("已复制当前风格的补图说明");
       return;
     }
     const txt = [
@@ -262,7 +253,7 @@ export const StillsQcTab: React.FC<Props> = ({
             className={`btn btn-xs ${showArc ? "btn-gold-active" : ""}`}
             onClick={() => setShowArc((v) => !v)}
           >
-            <Compass size={12} /> {circleGuide ? "圆心参考" : "锁弧线"}：{showArc ? "开" : "关"}
+            <Compass size={12} /> {style.guideName}：{showArc ? "开" : "关"}
           </button>
           <button
             className={`btn btn-xs ${project.typography.shotTitles ? "btn-active" : ""}`}
@@ -283,12 +274,12 @@ export const StillsQcTab: React.FC<Props> = ({
           >
             <Type size={12} /> 叠字预览：{showCopyPreview ? "开" : "关"}
           </button>
-          {!circleGuide && <button
+          <button
             className={`btn btn-xs ${showSafe ? "btn-sky-active" : ""}`}
             onClick={() => setShowSafe((v) => !v)}
           >
-            <Eye size={12} /> 叠字双线：{showSafe ? "开" : "关"}
-          </button>}
+            <Eye size={12} /> 排字参考：{showSafe ? "开" : "关"}
+          </button>
           {counts.pending > 0 && (
             <button className="btn btn-jade btn-xs" onClick={handleApproveAllPending}>
               <CheckCheck size={12} /> 待审一键全过 ({counts.pending})
@@ -371,40 +362,11 @@ export const StillsQcTab: React.FC<Props> = ({
                       </span>
                     </div>
                   )}
-                  {(showArc || showSafe) && (
-                    <svg className="overlay-svg" viewBox="0 0 1920 1080" preserveAspectRatio="none" style={{ zIndex: 5 }}>
-                      {showArc && (circleGuide ? (
-                        <circle cx={ROUND_MATCH_GUIDE.cx} cy={ROUND_MATCH_GUIDE.cy} r={ROUND_MATCH_GUIDE.radius}
-                          fill="none" stroke="#FFEE28" strokeWidth="4" strokeDasharray="16 10" />
-                      ) : (
-                        <path
-                          d={arcPath}
-                          fill="none"
-                          stroke="#FFEE28"
-                          strokeWidth="4.5"
-                          strokeDasharray="16 10"
-                          opacity="0.92"
-                        ></path>
-                      ))}
-                      {!circleGuide && showSafe && (
-                        isClosing ? (
-                          <>
-                            <line x1="540" y1="340" x2="1380" y2="340" stroke="#00F0FF" strokeWidth="3.5" strokeDasharray="10 7" opacity="0.88" />
-                            <line x1="540" y1="430" x2="1380" y2="430" stroke="#00F0FF" strokeWidth="2.5" strokeDasharray="10 7" opacity="0.72" />
-                          </>
-                        ) : (
-                          <>
-                            <line x1="340" y1="454" x2="1580" y2="454" stroke="#00F0FF" strokeWidth="3.5" strokeDasharray="10 7" opacity="0.88" />
-                            <line x1="340" y1="562" x2="1580" y2="562" stroke="#00F0FF" strokeWidth="2.5" strokeDasharray="10 7" opacity="0.72" />
-                          </>
-                        )
-                      )}
-                    </svg>
-                  )}
+                  <CompositionGuide project={project} slot={slot} reference={showArc} titles={showSafe} />
                   {showCopyPreview && copy && (
                     <TypographyOverlay
                       shotTitles={project.typography.shotTitles}
-                      typography={project.typography} asset={asset} slot={slot}
+                      typography={project.typography} styleLayout={style.typography} asset={asset} slot={slot}
                       text={copy}
                       isClosing={isClosing}
                       ink={ink}
@@ -575,40 +537,11 @@ export const StillsQcTab: React.FC<Props> = ({
                     src={projectAssetUrl(project.meta.id, inspected.stillFile, fileMtimes[inspected.stillFile])}
                     alt={inspected.zhTitle}
                   />
-                  {(showArc || showSafe) && (
-                    <svg className="overlay-svg" viewBox="0 0 1920 1080" preserveAspectRatio="none" style={{ zIndex: 5 }}>
-                      {showArc && (circleGuide ? (
-                        <circle cx={ROUND_MATCH_GUIDE.cx} cy={ROUND_MATCH_GUIDE.cy} r={ROUND_MATCH_GUIDE.radius}
-                          fill="none" stroke="#FFEE28" strokeWidth="4" strokeDasharray="16 10" />
-                      ) : (
-                        <path
-                          d={arcPath}
-                          fill="none"
-                          stroke="#FFEE28"
-                          strokeWidth="4"
-                          strokeDasharray="16 10"
-                          opacity="0.92"
-                        ></path>
-                      ))}
-                      {!circleGuide && showSafe && (
-                        meta.isClosing ? (
-                          <>
-                            <line x1="540" y1="340" x2="1380" y2="340" stroke="#00F0FF" strokeWidth="3" strokeDasharray="10 7" opacity="0.9" />
-                            <line x1="540" y1="430" x2="1380" y2="430" stroke="#00F0FF" strokeWidth="2.5" strokeDasharray="10 7" opacity="0.75" />
-                          </>
-                        ) : (
-                          <>
-                            <line x1="340" y1="454" x2="1580" y2="454" stroke="#00F0FF" strokeWidth="3" strokeDasharray="10 7" opacity="0.9" />
-                            <line x1="340" y1="562" x2="1580" y2="562" stroke="#00F0FF" strokeWidth="2.5" strokeDasharray="10 7" opacity="0.75" />
-                          </>
-                        )
-                      )}
-                    </svg>
-                  )}
+                  <CompositionGuide project={project} slot={meta.slot} reference={showArc} titles={showSafe} />
                   {showCopyPreview && meta.copy && (
                     <TypographyOverlay
                       shotTitles={project.typography.shotTitles}
-                      typography={project.typography} asset={inspected} slot={meta.slot}
+                      typography={project.typography} styleLayout={style.typography} asset={inspected} slot={meta.slot}
                       text={meta.copy}
                       isClosing={meta.isClosing}
                       ink={ink}

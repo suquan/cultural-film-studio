@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, Copy, FolderOpen, Pause, Play, Sparkles, Trash2, Upload, Wand2 } from "lucide-react";
 import { MUSIC_PROMPT_TEMPLATES, PRESET_KEYS, getPresetKey, TIMELINE_PRESETS, type PresetKey } from "@shared/presets";
-import { roundMatchStillInstructions } from "@shared/roundMatch";
+import { describeStillWork, getVisualStyle } from "@shared/visualStyles";
 import type { ProjectData } from "@shared/schema";
 import {
   autoAlignBeats,
@@ -73,6 +73,7 @@ export const ProjectAudioTab: React.FC<Props> = ({
     setAlignPreset(getPresetKey(project.audio.activePresetId) ?? "36");
   }, [project.meta.id, project.audio.activePresetId]);
 
+  const visualStyle = getVisualStyle(project);
   const fps = project.canvas.fps || 24;
   const totalSec = project.canvas.totalFrames / fps;
   const audioDur = project.audio.durationSec || totalSec;
@@ -107,8 +108,8 @@ export const ProjectAudioTab: React.FC<Props> = ({
       `- 当前配乐：\`${activeAudio}\`（曲长 ${audioDur.toFixed(2)}s，成片 ${totalSec.toFixed(2)}s / ${project.canvas.totalFrames}f，${project.slots.length} 个剪辑槽位）`,
       project.typography.shotTitles ? "- 每镜在左上方显示镜头中文标题" : `- 四幕叠字：${project.typography.acts.act3_a} / ${project.typography.acts.act3_b} / ${project.typography.acts.act3_c} / ${project.typography.acts.closing}`,
     ];
-    if ((project.assets.length === 0 || missingStillsCount > 0) && project.canvas.guide === "circle") {
-      lines.push(roundMatchStillInstructions(project.meta.id, missingStillsCount || project.slots.length));
+    if ((project.assets.length === 0 || missingStillsCount > 0) && visualStyle.id !== "arc") {
+      lines.push(describeStillWork(project, missingStillsCount || project.slots.length));
     } else if (project.assets.length === 0 || missingStillsCount > 0) {
       lines.push(
         `- 下一步：当前 \`projects/${project.meta.id}/stills/\` 还有 **${missingStillsCount || project.slots.length} 张静图尚未生成**，请严格按照 \`skills/cultural-film/SKILL.md\` 里的宽凸半圆英文骨架（顶点 y=50%–54%，边缘 y=68%–76%，上半幅净空），立刻批量生成全部 16:9 锁弧静图，并跑 \`npm run check-project -- --project ${project.meta.id} --fix-polarity && npm run audit-sheets -- --project ${project.meta.id}\` 自检通过后通知我审图！`
@@ -523,7 +524,7 @@ export const ProjectAudioTab: React.FC<Props> = ({
               </span>
             </div>
             <div className="flex-row">
-              {PRESET_KEYS.filter((key) => key !== "round-match" || project.canvas.guide === "circle").map((key) => (
+              {PRESET_KEYS.filter((key) => key !== "round-match" || visualStyle.id === "round-match").map((key) => (
                 <button
                   key={key}
                   className={`btn btn-xs ${project.audio.activePresetId === key ? "btn-active" : ""}`}
@@ -550,7 +551,7 @@ export const ProjectAudioTab: React.FC<Props> = ({
                   <option value="28">28 卡（高潮连击）</option>
                   <option value="26">26 卡（黄金鼓点）</option>
                   <option value="24">24 卡（舒展大片）</option>
-                  {project.canvas.guide === "circle" && <option value="round-match">圆形接镜（23 镜）</option>}
+                  {visualStyle.id === "round-match" && <option value="round-match">圆形接镜（23 镜）</option>}
                 </select>
                 <select
                   className="select"
@@ -686,7 +687,7 @@ export const ProjectAudioTab: React.FC<Props> = ({
             )}
             <div className="field-grid">
               <div className="field">
-                <label>{project.typography.roundMatch ? "第一次短句" : "第三幕 A · 弧形叠字"}</label>
+                <label>{visualStyle.id === "round-match" ? "第一次短句" : "第三幕 A · 弧形叠字"}</label>
                 <input
                   className="input"
                   value={project.typography.acts.act3_a}
@@ -699,7 +700,7 @@ export const ProjectAudioTab: React.FC<Props> = ({
                 />
               </div>
               <div className="field">
-                <label>{project.typography.roundMatch ? "第二次短句" : "第三幕 B · 弧形叠字"}</label>
+                <label>{visualStyle.id === "round-match" ? "第二次短句" : "第三幕 B · 弧形叠字"}</label>
                 <input
                   className="input"
                   value={project.typography.acts.act3_b}
@@ -712,7 +713,7 @@ export const ProjectAudioTab: React.FC<Props> = ({
                 />
               </div>
               <div className="field">
-                <label>{project.typography.roundMatch ? "第三次短句" : "第三幕 C · 冲刺叠字"}</label>
+                <label>{visualStyle.id === "round-match" ? "第三次短句" : "第三幕 C · 冲刺叠字"}</label>
                 <input
                   className="input"
                   value={project.typography.acts.act3_c}
@@ -737,7 +738,7 @@ export const ProjectAudioTab: React.FC<Props> = ({
                   }
                 />
               </div>
-              {project.typography.roundMatch && (
+              {visualStyle.typography !== "original" && (
                 <div className="field">
                   <label htmlFor="round-match-english">终幕英文（可选）</label>
                   <input id="round-match-english" className="input"

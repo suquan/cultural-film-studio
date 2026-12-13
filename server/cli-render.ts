@@ -31,7 +31,14 @@ async function main() {
   const port = typeof addr === "object" && addr ? addr.port : 3456;
   const origin = `http://127.0.0.1:${port}`;
 
-  const job = startProjectRenderJob(slug, project, origin);
+  const mode = process.argv.includes("--final") ? "final" : "preview";
+  let job;
+  try {
+    job = startProjectRenderJob(slug, project, origin, mode);
+  } catch (error) {
+    server.close();
+    throw error;
+  }
   const emitter = getRenderEmitter(job.jobId)!;
 
   await new Promise<void>((resolve, reject) => {
@@ -50,4 +57,7 @@ async function main() {
   server.close();
 }
 
-main().catch(() => process.exit(1));
+main().catch((error) => {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exit(1);
+});

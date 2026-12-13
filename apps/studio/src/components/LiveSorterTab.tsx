@@ -11,9 +11,10 @@ import {
   Sliders,
   Unlock,
 } from "lucide-react";
-import { ROUND_MATCH_GUIDE } from "@shared/roundMatch";
+import { getVisualStyle } from "@shared/visualStyles";
+import { CompositionGuide } from "./CompositionGuide";
 import { PRESET_KEYS, type PresetKey } from "@shared/presets";
-import { buildMasterArcSvgPath, shotCopy, type AssetItem, type ProjectData, type TimelineSlot } from "@shared/schema";
+import { shotCopy, type AssetItem, type ProjectData, type TimelineSlot } from "@shared/schema";
 import { projectAssetUrl } from "../lib/api";
 import { TypographyOverlay } from "./TypographyOverlay";
 
@@ -88,16 +89,7 @@ export const LiveSorterTab: React.FC<Props> = ({
 
   const fps = project.canvas.fps || 24;
   const totalSec = project.canvas.totalFrames / fps;
-  const arcPath = useMemo(
-    () =>
-      buildMasterArcSvgPath(
-        project.canvas.arcCx,
-        project.canvas.arcApexY,
-        project.canvas.arcRadius,
-        project.canvas.width
-      ),
-    [project.canvas]
-  );
+  const style = getVisualStyle(project);
 
   const assetsById = useMemo(() => {
     const map: Record<string, AssetItem> = {};
@@ -207,7 +199,7 @@ export const LiveSorterTab: React.FC<Props> = ({
             <SkipBack size={12} /> 重头
           </button>
           <div style={{ width: 1, height: 18, background: "var(--border-strong)" }}></div>
-          {PRESET_KEYS.filter((pk) => pk !== "round-match" || project.canvas.guide === "circle").map((pk) => (
+          {PRESET_KEYS.filter((pk) => pk !== "round-match" || style.id === "round-match").map((pk) => (
             <button
               key={pk}
               className={`btn btn-xs ${project.audio.activePresetId === pk ? "btn-active" : ""}`}
@@ -253,7 +245,7 @@ export const LiveSorterTab: React.FC<Props> = ({
             className={`btn btn-xs ${showArc ? "btn-gold-active" : ""}`}
             onClick={() => setShowArc((v) => !v)}
           >
-            <Compass size={12} /> {project.canvas.guide === "circle" ? "圆心参考" : "锁弧线"}：{showArc ? "开" : "关"}
+            <Compass size={12} /> {style.guideName}：{showArc ? "开" : "关"}
           </button>
           <button className="btn btn-xs" onClick={onUndo} disabled={!canUndo}>
             <RotateCcw size={12} /> 撤销
@@ -303,28 +295,7 @@ export const LiveSorterTab: React.FC<Props> = ({
               ))}
           </div>
 
-          {showArc && (
-            <svg className="overlay-svg" viewBox="0 0 1920 1080" preserveAspectRatio="none" style={{ zIndex: 5 }}>
-              {project.canvas.guide === "circle" ? (
-                <circle cx={ROUND_MATCH_GUIDE.cx} cy={ROUND_MATCH_GUIDE.cy} r={ROUND_MATCH_GUIDE.radius}
-                fill="none" stroke="#FFEE28" strokeWidth="4" strokeDasharray="16 10" />
-              ) : (
-                <path d={arcPath} fill="none" stroke="#FFEE28" strokeWidth="4.5" strokeDasharray="16 10" opacity="0.92" />
-              )}
-              {project.canvas.guide !== "circle" && !typo.shotTitles && curSlot.textGroup !== "none" &&
-                (isClosing ? (
-                  <>
-                    <line x1="540" y1="340" x2="1380" y2="340" stroke="#00F0FF" strokeWidth="3" strokeDasharray="10 7" opacity="0.88" />
-                    <line x1="540" y1="430" x2="1380" y2="430" stroke="#00F0FF" strokeWidth="2.5" strokeDasharray="10 7" opacity="0.72" />
-                  </>
-                ) : (
-                  <>
-                    <line x1="340" y1="454" x2="1580" y2="454" stroke="#00F0FF" strokeWidth="3" strokeDasharray="10 7" opacity="0.88" />
-                    <line x1="340" y1="562" x2="1580" y2="562" stroke="#00F0FF" strokeWidth="2.5" strokeDasharray="10 7" opacity="0.72" />
-                  </>
-                ))}
-            </svg>
-          )}
+          {showArc && <CompositionGuide project={project} slot={curSlot} titles />}
 
           {watermarkSrc && (
             <img
@@ -337,7 +308,7 @@ export const LiveSorterTab: React.FC<Props> = ({
 
           <TypographyOverlay
             shotTitles={typo.shotTitles}
-            typography={typo} asset={curAsset} slot={curSlot} frame={curFrame}
+            typography={typo} styleLayout={style.typography} asset={curAsset} slot={curSlot} frame={curFrame}
             text={curCopy}
             isClosing={isClosing}
             ink={curInk}
@@ -567,32 +538,11 @@ export const LiveSorterTab: React.FC<Props> = ({
                       </span>
                     </div>
                   )}
-                  {showArc && (
-                    <svg className="overlay-svg" viewBox="0 0 1920 1080" preserveAspectRatio="none" style={{ zIndex: 5 }}>
-                      {project.canvas.guide === "circle" ? (
-                        <circle cx={ROUND_MATCH_GUIDE.cx} cy={ROUND_MATCH_GUIDE.cy} r={ROUND_MATCH_GUIDE.radius}
-                fill="none" stroke="#FFEE28" strokeWidth="4" strokeDasharray="16 10" />
-                      ) : (
-                        <path d={arcPath} fill="none" stroke="#FFEE28" strokeWidth="4.5" strokeDasharray="16 10" opacity="0.9" />
-                      )}
-                      {!typo.shotTitles && slot.textGroup !== "none" &&
-                        (slot.textGroup === "closing" ? (
-                          <>
-                            <line x1="540" y1="340" x2="1380" y2="340" stroke="#00F0FF" strokeWidth="3.5" strokeDasharray="10 7" opacity="0.86" />
-                            <line x1="540" y1="430" x2="1380" y2="430" stroke="#00F0FF" strokeWidth="2.5" strokeDasharray="10 7" opacity="0.72" />
-                          </>
-                        ) : (
-                          <>
-                            <line x1="340" y1="454" x2="1580" y2="454" stroke="#00F0FF" strokeWidth="3.5" strokeDasharray="10 7" opacity="0.86" />
-                            <line x1="340" y1="562" x2="1580" y2="562" stroke="#00F0FF" strokeWidth="2.5" strokeDasharray="10 7" opacity="0.72" />
-                          </>
-                        ))}
-                    </svg>
-                  )}
+                  {showArc && <CompositionGuide project={project} slot={slot} titles />}
                   {showText && slotCopy && (
                     <TypographyOverlay
                       shotTitles={typo.shotTitles}
-                      typography={typo} asset={asset} slot={slot}
+                      typography={typo} styleLayout={style.typography} asset={asset} slot={slot}
                       text={slotCopy}
                       isClosing={slot.textGroup === "closing"}
                       ink={cardInk}

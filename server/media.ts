@@ -535,7 +535,8 @@ export async function scanDownloadsForMotionClips(
 export async function extractRenderedThreeFrameAudit(
   renderedMp4Path: string,
   project: ProjectData,
-  projectDir: string
+  projectDir: string,
+  outputMode?: "preview" | "final"
 ): Promise<NonNullable<ProjectData["lastRender"]>["qcFrames"]> {
   const outDir = path.join(projectDir, "out");
   fs.mkdirSync(outDir, { recursive: true });
@@ -560,7 +561,8 @@ export async function extractRenderedThreeFrameAudit(
     const relPaths: Record<string, string> = {};
     for (const pt of points) {
       const sec = Math.max(0, pt.frame / fps).toFixed(3);
-      const fname = `qc_slot${String(slot.slotIndex).padStart(2, "0")}_${asset.id}_${pt.key}.jpg`;
+      const prefix = outputMode ? `qc_${outputMode}_slot` : "qc_slot";
+    const fname = `${prefix}${String(slot.slotIndex).padStart(2, "0")}_${asset.id}_${pt.key}.jpg`;
       const absOut = path.join(outDir, fname);
       await execFileAsync("ffmpeg", [
         "-y", "-v", "error",

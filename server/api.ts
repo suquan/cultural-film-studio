@@ -2,8 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import express from "express";
 import multer from "multer";
+import { isVisualStyleId, VISUAL_STYLES } from "../shared/visualStyles";
 import { roundMatchDefaults } from "../shared/roundMatch";
-import { ProjectSchema, type AssetItem, type ProjectData } from "../shared/schema";
+import { ProjectSchema, RenderModeSchema, type AssetItem, type ProjectData } from "../shared/schema";
 import { TIMELINE_PRESETS, buildTimelineSlots, getPresetKey } from "../shared/presets";
 import {
   analyzeAudioWaveform,
@@ -26,7 +27,7 @@ import {
   getProjectDir,
   getProjectJsonPath,
 } from "./paths";
-import { getRenderEmitter, getRenderJob, startProjectRenderJob } from "./renderer";
+import { getRenderEmitter, getRenderJob, RenderRejectedError, startProjectRenderJob } from "./renderer";
 
 const upload = multer({
   storage: multer.memoryStorage(),
@@ -133,8 +134,17 @@ export function createApiRouter(getServerOrigin: () => string): express.Router {
       const slug = assertSafeSlug(String(req.body?.id || "").trim());
       const title = String(req.body?.title || slug).trim();
       const theme = String(req.body?.theme || title).trim();
-      const presetId = getPresetKey(req.body?.presetId) ?? "36";
-      const round = presetId === "round-match" ? roundMatchDefaults(theme) : undefined;
+      const requestedStyle = req.body?.styleId;
+      if (requestedStyle !== undefined && !isVisualStyleId(requestedStyle)) {
+        res.status(400).json({error:"未知的视觉风格"});
+        return;
+      }
+      // 兼容只传圆形节奏预设的旧客户端。新客户端独立选择两者。
+      const styleId = requestedStyle ?? (req.body?.presetId === "round-match" ? "round-match" : "arc");
+      const profile = VISUAL_STYLES[styleId as keyof typeof VISUAL_STYLES];
+      const presetId = getPresetKey(req.body?.presetId) ?? profile.suggestedPreset;
+      const round = styleId === "round-match" ? roundMatchDefaults(theme) : undefined;
+      const thirds = styleId === "thirds";
 
       const pDir = getProjectDir(slug);
       if (fs.existsSync(getProjectJsonPath(slug))) {
@@ -161,8 +171,9 @@ export function createApiRouter(getServerOrigin: () => string): express.Router {
       const now = new Date().toISOString();
       const project: ProjectData = {
         schemaVersion: "1.1.0",
+        styleId: profile.id,
         meta: { id: slug, title, theme, createdAt: now, updatedAt: now },
-        directorPlan: round?.directorPlan ?? { logline: "", visualTone: "", acts: [], musicPrompts: [] },
+        directorPlan: round?.directorPlan ?? { logline: "", visualTone: thirds ? profile.prompt : "", acts: [], musicPrompts: [] },
         canvas: {
           width: 1920,
           height: 1080,
@@ -172,7 +183,7 @@ export function createApiRouter(getServerOrigin: () => string): express.Router {
           arcApexY: 560,
           arcRadius: 2200,
           filmGrainOpacity: 0.045,
-          ...(round ? { guide: "circle", fadeIn: false } as const : {}),
+          ...(round || thirds ? {fadeIn:false} : {}),
         },
         audio: {
           sourceFile: audioSource,
@@ -196,6 +207,7 @@ export function createApiRouter(getServerOrigin: () => string): express.Router {
             closing: theme,
           },
           ...round?.typography,
+          ...(thirds ? {shotTitles:true, bilingual:true} : {}),
         },
         exportWatermark: {
           enabled: false,
@@ -759,10 +771,11 @@ export function createApiRouter(getServerOrigin: () => string): express.Router {
         res.status(400).json({ error: "该项目暂无可用分镜素材，请先上传静图" });
         return;
       }
-      const job = startProjectRenderJob(slug, project, getServerOrigin());
+      const mode = RenderModeSchema.parse(req.body?.mode ?? "preview");
+      const job = startProjectRenderJob(slug, project, getServerOrigin(), mode);
       res.status(202).json(job);
     } catch (err) {
-      res.status(400).json({ error: err instanceof Error ? err.message : String(err) });
+      res.status(err instanceof RenderRejectedError ? 409 : 400).json({ error: err instanceof Error ? err.message : String(err) });
     }
   });
 

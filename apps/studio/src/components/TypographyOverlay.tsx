@@ -1,8 +1,9 @@
 import React from "react";
-import { RoundMatchTitle } from "@shared/RoundMatchTitle";
+import { VisualStyleTitle } from "@shared/VisualStyleTitle";
 import { ShotTitle, type TitleLayout } from "@shared/ShotTitle";
 
 interface TypographyOverlayProps extends TitleLayout {
+  styleLayout?: "original" | "center" | "left";
   text: string;
   shotTitles?: boolean;
   isClosing: boolean;
@@ -56,14 +57,15 @@ export const TypographyOverlay: React.FC<TypographyOverlayProps> = ({
   baselineY = 516,
   arcRadius = 3400,
   show,
+  styleLayout,
   ...layout
 }) => {
   if (!show || !text) return null;
-  if (shotTitles) return <ShotTitle text={text} ink={ink} {...layout} />;
-  if (layout.typography?.roundMatch) {
-    return <RoundMatchTitle text={text} isClosing={isClosing} ink={isClosing ? ink : "white"}
-      english={layout.typography.signature?.en} />;
+  if (styleLayout === "left" || (!shotTitles && (styleLayout === "center" || !styleLayout && layout.typography?.roundMatch))) {
+    return <VisualStyleTitle layout={styleLayout === "left" ? "left" : "center"} text={text} isClosing={isClosing} ink={ink}
+      typography={layout.typography} asset={layout.asset} />;
   }
+  if (shotTitles) return <ShotTitle text={text} ink={ink} {...layout} />;
   const hasCjk = CJK_RE.test(text);
   const fill = ink === "white" ? "#EFECE3" : "#1A1815";
   const opacity = ink === "white" ? 0.96 : 0.91;

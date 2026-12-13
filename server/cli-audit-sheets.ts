@@ -3,8 +3,9 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { ROUND_MATCH_GUIDE } from "../shared/roundMatch";
-import { ProjectSchema } from "../shared/schema";
+import { ProjectSchema, type ProjectData, type TimelineSlot } from "../shared/schema";
+import { getVisualStyle, getStyleGuide, type GuideStroke } from "../shared/visualStyles";
+import { inspectProject } from "../shared/projectReview";
 import { assertSafeSlug, getProjectDir, getProjectJsonPath } from "./paths";
 
 const execFileAsync = promisify(execFile);
@@ -141,24 +142,26 @@ function drawBitmapText(
   }
 }
 
-function drawDashedHLine(
-  buf: Buffer,
-  w: number,
-  h: number,
-  xStart: number,
-  xEnd: number,
-  y: number,
-  thickness: number,
-  r: number,
-  g: number,
-  b: number,
-  a: number
-) {
-  for (let x = xStart; x <= xEnd; x++) {
-    if ((x - xStart) % 10 >= 6) continue;
-    for (let dy = 0; dy < thickness; dy++) {
-      setPx(buf, w, h, x, y + dy, r, g, b, a);
+function drawGuideStroke(rgba: Buffer, stroke: GuideStroke, ox: number, oy: number) {
+  const scaleX = TILE_W / 1920;
+  const scaleY = TILE_H / 1080;
+  const points = stroke.closed ? [...stroke.points,stroke.points[0]] : stroke.points;
+  const color = stroke.kind === "title" ? [0,240,255] : [255,238,40];
+  let distance = 0;
+  for (let i = 1; i < points.length; i++) {
+    const [a,b] = [points[i - 1],points[i]];
+    const dx = (b[0] - a[0]) * scaleX;
+    const dy = (b[1] - a[1]) * scaleY;
+    const length = Math.hypot(dx,dy);
+    const samples = Math.max(1,Math.ceil(length));
+    for (let j = 0; j < samples; j++) {
+      const t = j / samples;
+      if ((distance + t * length) % 7 >= 4) continue;
+      const x = ox + Math.round(a[0] * scaleX + t * dx);
+      const y = oy + Math.round(a[1] * scaleY + t * dy);
+      fillRect(rgba,SHEET_W,SHEET_H,x,y,2,2,color[0],color[1],color[2],240);
     }
+    distance += length;
   }
 }
 
@@ -166,20 +169,12 @@ interface TileMeta {
   slotIndex: number;
   assetId: string;
   polarity: "L" | "D";
-  textGroup: string;
+  slot?: TimelineSlot;
   stillAbs: string | null;
 }
 
-function buildOverlayPng(
-  tiles: TileMeta[],
-  mode: "blind" | "arc" | "circle",
-  arcCx1080: number,
-  arcApexY1080: number,
-  arcRadius1080: number
-): Buffer {
+function buildOverlayPng(tiles: TileMeta[], annotated: boolean, project: ProjectData): Buffer {
   const rgba = Buffer.alloc(SHEET_W * SHEET_H * 4, 0);
-  const scaleX = TILE_W / 1920;
-  const scaleY = TILE_H / 1080;
 
   tiles.forEach((tile, idx) => {
     const r = Math.floor(idx / COLS);
@@ -197,55 +192,15 @@ function buildOverlayPng(
       setPx(rgba, SHEET_W, SHEET_H, ox + TILE_W - 1, oy + y, 30, 30, 34, 220);
     }
 
-    if (mode === "circle") {
-      // 圆心便于比较相邻镜头的位置，圆的大小仍随景别变化。
-      const { cx, cy, radius } = ROUND_MATCH_GUIDE;
-      for (let degree = 0; degree < 360; degree++) {
-        if (degree % 10 >= 6) continue;
-        const theta = degree * Math.PI / 180;
-        const x = ox + Math.round((cx + radius * Math.cos(theta)) * scaleX);
-        const y = oy + Math.round((cy + radius * Math.sin(theta)) * scaleY);
-        fillRect(rgba, SHEET_W, SHEET_H, x, y, 2, 2, 255, 238, 40, 240);
-      }
-      const x = ox + Math.round(cx * scaleX);
-      const y = oy + Math.round(cy * scaleY);
-      fillRect(rgba, SHEET_W, SHEET_H, x - 6, y, 13, 1, 255, 238, 40, 240);
-      fillRect(rgba, SHEET_W, SHEET_H, x, y - 6, 1, 13, 255, 238, 40, 240);
-    }
-    if (mode === "arc") {
-      // Exact R=2200px master convex arc (bright yellow #FFEE28)
-      const cx = arcCx1080 * scaleX;
-      const apexY = arcApexY1080 * scaleY;
-      const rad = arcRadius1080 * scaleX;
-      const cy = apexY + rad;
-      for (let x = 0; x < TILE_W; x++) {
-        if (x % 12 >= 8) continue; // crisp dashed line
-        const dx = x - cx;
-        const y = cy - Math.sqrt(Math.max(0, rad * rad - dx * dx));
-        for (let dy = -1; dy <= 1; dy++) {
-          setPx(rgba, SHEET_W, SHEET_H, ox + x, oy + Math.round(y) + dy, 255, 238, 40, 240);
-        }
-      }
-
-      // Dual cyan typography safe lines (y=454..562 for curved acts, y=340..430 for closing)
-      if (tile.textGroup === "closing") {
-        const x1 = ox + Math.round(540 * scaleX);
-        const x2 = ox + Math.round(1380 * scaleX);
-        drawDashedHLine(rgba, SHEET_W, SHEET_H, x1, x2, oy + Math.round(340 * scaleY), 2, 0, 240, 255, 225);
-        drawDashedHLine(rgba, SHEET_W, SHEET_H, x1, x2, oy + Math.round(430 * scaleY), 1, 0, 240, 255, 185);
-      } else if (tile.textGroup !== "none") {
-        const x1 = ox + Math.round(340 * scaleX);
-        const x2 = ox + Math.round(1580 * scaleX);
-        drawDashedHLine(rgba, SHEET_W, SHEET_H, x1, x2, oy + Math.round(454 * scaleY), 2, 0, 240, 255, 225);
-        drawDashedHLine(rgba, SHEET_W, SHEET_H, x1, x2, oy + Math.round(562 * scaleY), 1, 0, 240, 255, 185);
-      }
+    if (annotated) {
+      for (const stroke of getStyleGuide(project,tile.slot)) drawGuideStroke(rgba,stroke,ox,oy);
     }
 
     // Minimal corner ID badge (ZERO titles so Gate-2 blind recognition stays 100% honest!)
-    const tag = mode === "blind" ? `#${tile.assetId}` : `#${tile.assetId} ${tile.polarity}`;
-    const boxW = mode === "blind" ? 56 : 82;
+    const tag = !annotated ? `#${tile.assetId}` : `#${tile.assetId} ${tile.polarity}`;
+    const boxW = !annotated ? 56 : 82;
     fillRect(rgba, SHEET_W, SHEET_H, ox, oy, boxW, 24, 10, 10, 12, 225);
-    if (mode === "blind") {
+    if (!annotated) {
       drawBitmapText(rgba, SHEET_W, SHEET_H, tag, ox + 7, oy + 5, 2, 255, 255, 255, 255);
     } else {
       drawBitmapText(rgba, SHEET_W, SHEET_H, `#${tile.assetId}`, ox + 7, oy + 5, 2, 255, 238, 40, 255);
@@ -327,7 +282,9 @@ async function main() {
   fs.mkdirSync(workDir, { recursive: true });
 
   const assetsById = Object.fromEntries(project.assets.map((a) => [a.id, a]));
-  const orderedIds = project.order.length ? project.order : project.assets.map((a) => a.id);
+  const orderedIds = project.order.length
+    ? project.order.slice(0, project.slots.length || project.order.length)
+    : project.assets.map((a) => a.id);
 
   const allTiles: TileMeta[] = orderedIds.map((aid, idx) => {
     const asset = assetsById[aid];
@@ -337,7 +294,7 @@ async function main() {
       slotIndex: slot?.slotIndex ?? idx + 1,
       assetId: aid,
       polarity: asset?.polarity ?? "L",
-      textGroup: slot?.textGroup ?? (idx >= 15 && idx < orderedIds.length - 1 ? "act3_a" : idx === orderedIds.length - 1 ? "closing" : "none"),
+      slot,
       stillAbs,
     };
   });
@@ -363,20 +320,15 @@ async function main() {
 
   const sheetCount = Math.ceil(allTiles.length / (COLS * ROWS));
   const generated: string[] = [];
-  const guide = project.canvas.guide === "circle" ? "circle" : "arc";
+  const style = getVisualStyle(project);
+  const guide = style.guide;
 
   for (let s = 0; s < sheetCount; s++) {
     const chunk = allTiles.slice(s * COLS * ROWS, (s + 1) * COLS * ROWS);
     const num = String(s + 1).padStart(2, "0");
 
     for (const mode of ["blind", guide] as const) {
-      const overlayPng = buildOverlayPng(
-        chunk,
-        mode,
-        project.canvas.arcCx,
-        project.canvas.arcApexY,
-        project.canvas.arcRadius
-      );
+      const overlayPng = buildOverlayPng(chunk, mode !== "blind", project);
       const tmpOverlay = path.join(workDir, `_tmp_overlay_${mode}_${num}.png`);
       const outJpg = path.join(workDir, `audit_${mode}_${num}.jpg`);
       fs.writeFileSync(tmpOverlay, overlayPng);
@@ -394,11 +346,27 @@ async function main() {
   generated
     .filter((f) => f.includes("audit_blind_"))
     .forEach((f) => console.log(`   - ${f}`));
-  console.log(guide === "circle" ? "\n圆心参考拼图" : `\n参考弧线拼图，半径 ${project.canvas.arcRadius} px`);
+  console.log("\n构图拼图 · " + style.guideName);
   generated.filter((f) => f.includes("audit_" + guide + "_")).forEach((f) => console.log("   - " + f));
-  console.log(guide === "circle"
-    ? "请逐张看图，确认连续镜头的圆心位置、主体辨识度与文字可读性。"
-    : "请逐张看图，确认主体的弧线和留白，标出需要修正的镜头。");
+  const review = inspectProject(project);
+  const report = {
+    projectId: slug,
+    styleId: style.id,
+    styleLabel: style.label,
+    generatedAt: new Date().toISOString(),
+    reviewItems: style.reviewItems,
+    timelineIssues: review.timelineIssues,
+    sheets: generated.map(file => path.relative(pDir,file)),
+    slots: allTiles.map(tile => ({
+      slotIndex: tile.slotIndex,
+      assetId: tile.assetId,
+      title: assetsById[tile.assetId]?.zhTitle,
+      qcStatus: assetsById[tile.assetId]?.qcStatus,
+    })),
+  };
+  fs.writeFileSync(path.join(workDir,"audit_report.json"), JSON.stringify(report,null,2));
+  console.log("人工审图要点（本命令生成材料，审图状态在工作台记录）");
+  style.reviewItems.forEach(item => console.log("   - " + item));
 }
 
 main().catch((err) => {

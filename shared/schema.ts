@@ -1,5 +1,10 @@
 import { z } from "zod";
 import { PRESET_KEYS } from "./presetKeys";
+import { VISUAL_STYLE_IDS } from "./visualStyles";
+
+
+export const RenderModeSchema = z.enum(["preview", "final"]);
+export type RenderMode = z.infer<typeof RenderModeSchema>;
 
 export const PolaritySchema = z.enum(["L", "D"]);
 export type Polarity = z.infer<typeof PolaritySchema>;
@@ -145,6 +150,8 @@ export type DirectorPlan = z.infer<typeof DirectorPlanSchema>;
 
 export const ProjectSchema = z.object({
   schemaVersion: z.string().default("1.1.0"),
+  styleId: z.enum(VISUAL_STYLE_IDS).optional(),
+
   meta: z.object({
     id: z.string(),
     title: z.string(),
@@ -199,6 +206,7 @@ export const ProjectSchema = z.object({
   lastRender: z
     .object({
       mp4File: z.string(),
+      mode: RenderModeSchema.optional(),
       renderedAt: z.string(),
       sizeBytes: z.number(),
       qcFrames: z

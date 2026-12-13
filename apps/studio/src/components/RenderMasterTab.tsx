@@ -1,3 +1,6 @@
+import { inspectProject } from "@shared/projectReview";
+import { getVisualStyle } from "@shared/visualStyles";
+import type { RenderMode } from "@shared/schema";
 import React, { useMemo, useRef, useState } from "react";
 import { Copy, Download, Film, FolderOpen } from "lucide-react";
 import { shotCopy, type AssetItem, type ProjectData } from "@shared/schema";
@@ -40,9 +43,12 @@ export const RenderMasterTab: React.FC<Props> = ({
     [project.slots, project.order, assetsById]
   );
 
-  const approvedCount = project.assets.filter((a) => a.qcStatus === "approved").length;
-  const pendingCount = project.assets.filter((a) => a.qcStatus === "pending").length;
-  const revisionCount = project.assets.filter((a) => a.qcStatus === "redraw" || a.qcStatus === "replace").length;
+  const style = getVisualStyle(project);
+  const review = inspectProject(project);
+  const approvedCount = review.entries.filter(({asset}) => asset?.qcStatus === "approved").length;
+  const pendingCount = review.entries.filter(({asset}) => asset?.qcStatus === "pending").length;
+  const revisionCount = review.entries.filter(({asset}) => asset?.qcStatus === "redraw" || asset?.qcStatus === "replace").length;
+  const hasReviewBlocks = review.timelineIssues.length > 0 || review.unapproved.length > 0;
   const uploadedWatermarkCount =
     (project.exportWatermark.darkBgLogo && fileMtimes[project.exportWatermark.darkBgLogo] ? 1 : 0) +
     (project.exportWatermark.lightBgLogo && fileMtimes[project.exportWatermark.lightBgLogo] ? 1 : 0);
@@ -51,15 +57,15 @@ export const RenderMasterTab: React.FC<Props> = ({
     renderJob !== null &&
     ["queued", "bundling", "rendering", "auditing"].includes(renderJob.status);
 
-  const handleStartRender = async () => {
+  const handleStartRender = async (mode: RenderMode) => {
     try {
       unsubRef.current?.();
-      const job = await startRender(project.meta.id);
+      const job = await startRender(project.meta.id,mode);
       setRenderJob(job);
       unsubRef.current = subscribeRenderStream(project.meta.id, job.jobId, (state) => {
         setRenderJob(state);
         if (state.status === "done") {
-          onToast("1080p 终版成片与起/中/尾三帧防撞核验表已生成！");
+          onToast(mode === "final" ? "正式版已导出" : "审片稿已导出");
           void onRefreshProject();
         } else if (state.status === "error") {
           onToast(`渲染失败：${state.error || state.message}`);
@@ -98,7 +104,7 @@ export const RenderMasterTab: React.FC<Props> = ({
       <div className="panel" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
         <div className="panel-header" style={{ marginBottom: 0 }}>
           <div>
-            <h2 className="panel-title">一键渲染 1080p 终片与自动质检流水线</h2>
+            <h2 className="panel-title">1080p 导出与审片</h2>
             <p className="panel-sub">
               直接驱动通用 Remotion 引擎读取 <span className="mono">projects/{project.meta.id}/project.json</span>，自动跨平台探测 Chrome 与 FFmpeg
             </p>
@@ -110,19 +116,28 @@ export const RenderMasterTab: React.FC<Props> = ({
             <button className="btn" onClick={handleCopyJson}>
               <Copy size={13} /> 复制 project.json
             </button>
-            <button className="btn btn-accent" onClick={handleStartRender} disabled={isBusy}>
-              <Film size={13} /> {isBusy ? "渲染进行中..." : "开始渲染 1080p 终片"}
+            <button className="btn" onClick={() => void handleStartRender("preview")} disabled={isBusy}>
+              <Film size={13} /> {isBusy ? "渲染进行中…" : "导出审片稿"}
+            </button>
+            <button className="btn btn-accent" onClick={() => void handleStartRender("final")}
+              disabled={isBusy || hasReviewBlocks} title={hasReviewBlocks ? "请先补齐在用镜头并完成审片" : undefined}>
+              导出正式版
             </button>
           </div>
         </div>
 
+        <div className="info-box">
+          <strong>{style.label} · 人工审图</strong>
+          <ul>{style.reviewItems.map((item) => <li key={item}>{item}</li>)}</ul>
+          {hasReviewBlocks && <span>正式版要求时间线完整、全部在用镜头通过审图。仍可导出审片稿。</span>}
+        </div>
         <div className="flex-row">
           <span className="badge badge-jade">
             {project.canvas.width}×{project.canvas.height} · {project.canvas.fps}fps · {project.canvas.totalFrames}f
           </span>
           <span className="badge">H.264 CRF 16 · yuv420p</span>
-          <span className={`badge ${approvedCount === project.assets.length ? "badge-jade" : "badge-gold"}`}>
-            静图过审 {approvedCount}/{project.assets.length}
+          <span className={`badge ${approvedCount === project.slots.length ? "badge-jade" : "badge-gold"}`}>
+            在用镜头过审 {approvedCount}/{project.slots.length}
             {pendingCount > 0 ? `（待审 ${pendingCount}）` : ""}
             {revisionCount > 0 ? `（待改 ${revisionCount}）` : ""}
           </span>
@@ -187,10 +202,10 @@ export const RenderMasterTab: React.FC<Props> = ({
                 <a
                   className="btn btn-jade btn-xs"
                   href={mp4Url}
-                  download={`${project.meta.id}_master.mp4`}
+                  download={lastRender.mp4File.split("/").at(-1)}
                   style={{ textDecoration: "none" }}
                 >
-                  <Download size={12} /> 下载 1080p 成片 MP4
+                  <Download size={12} /> {lastRender.mode === "preview" ? "下载审片稿" : lastRender.mode === "final" ? "下载正式版" : "下载此前导出的 MP4"}
                 </a>
               </div>
             </div>
@@ -307,7 +322,7 @@ export const RenderMasterTab: React.FC<Props> = ({
                             />
                             <TypographyOverlay
                               shotTitles={project.typography.shotTitles}
-                              typography={project.typography} asset={asset} slot={slot}
+                              typography={project.typography} styleLayout={style.typography} asset={asset} slot={slot}
                               text={copy}
                               isClosing={isClosing}
                               ink={ink}
