@@ -2,11 +2,11 @@ import type { PresetKey } from "./presetKeys";
 import type { ProjectData, TimelineSlot } from "./schema";
 import { ROUND_MATCH_GUIDE } from "./roundMatch";
 
-export const VISUAL_STYLE_IDS = ["arc", "round-match", "thirds"] as const;
+export const VISUAL_STYLE_IDS = ["arc", "round-match"] as const;
 export type VisualStyleId = (typeof VISUAL_STYLE_IDS)[number];
 
-type TypographyLayout = "original" | "center" | "left";
-type GuideType = "arc" | "circle" | "thirds";
+export type TypographyLayout = "original" | "center";
+type GuideType = "arc" | "circle";
 
 interface VisualStyle {
   id: VisualStyleId;
@@ -33,12 +33,6 @@ export const VISUAL_STYLES: Record<VisualStyleId, VisualStyle> = {
     prompt: "用实体圆形或合理的光影在画面中央接镜。连续镜头保持视线落点相近，圆的大小随景别变化。大景和收尾可让位给地标及标题，不强求每镜有圆形。",
     reviewItems: ["需要接镜的相邻画面，主体圆心的位置接近。", "圆形的来源与材质一眼可辨，尺寸和开场、落版景别自然。", "叠加中央短句时仍能读清，结尾能读到城市名。"],
   },
-  thirds: {
-    id: "thirds", label: "三分构图叙事", description: "用三分线组织人物、地标和视线，为侧边标题留空间。",
-    guideName: "三分线参考", guide: "thirds", typography: "left", suggestedPreset: "24",
-    prompt: "重要人物或地标优先靠右侧三分交点，保留左侧可放标题的空间。通过朝向、前景和真实环境建立空间层次。地平线选择与景别相符的三分线，不强行改变物件形状。",
-    reviewItems: ["主体与视线落点清楚，前后镜头的视线方向自然。", "关键人物、地标与环境关系读得出来。", "左侧文字和画面主体互不遮挡。"],
-  },
 };
 
 export function isVisualStyleId(value: unknown): value is VisualStyleId {
@@ -63,12 +57,6 @@ const line = (x1: number, y1: number, x2: number, y2: number, kind: GuideStroke[
 
 export function getStyleGuide(project: ProjectData, slot?: TimelineSlot): GuideStroke[] {
   const style = getVisualStyle(project);
-  if (style.guide === "thirds") {
-    return [
-      line(640,0,640,1080), line(1280,0,1280,1080), line(0,360,1920,360), line(0,720,1920,720),
-      {kind:"title", points:[[132,454],[820,454],[820,650],[132,650]], closed:true},
-    ];
-  }
   if (style.guide === "circle") {
     const {cx,cy,radius} = ROUND_MATCH_GUIDE;
     if (slot?.textGroup === "closing") return [line(530,285,1390,285,"title"),line(530,485,1390,485,"title")];

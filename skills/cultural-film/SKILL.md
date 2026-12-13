@@ -1,6 +1,6 @@
 ---
 name: cultural-film
-description: 为本地文旅宣传片策划分镜、准备静图或动效，并使用文旅宣传片工作台审图、卡点和导出。适用于横向宽弧、中央圆形接镜、三分构图及其后续扩展。
+description: 为本地文旅宣传片策划分镜、准备静图或动效，并使用文旅宣传片工作台审图、卡点和导出。适用于横向宽弧和中央圆形接镜。
 license: Qingyi AI Source-Available Free-Use License (No Derivatives / No Repackaging / No Third-Party Marketplace Listing — see ../../LICENSE)
 copyright: Copyright (c) 2026 庆一 AI (Qingyi AI). All Rights Reserved.
 ---
@@ -39,7 +39,7 @@ npm run audit-sheets -- --project <slug>
 
 ```
 
-- 查看 `work/audit_blind_*.jpg` 的主体辨识度，再看对应的 `audit_arc_*.jpg`、`audit_circle_*.jpg` 或 `audit_thirds_*.jpg`。核对项目风格的参考线、实际排字位置和连续切换的视线。 `audit_report.json` 记录生成时的工程与审图状态。
+- 查看 `work/audit_blind_*.jpg` 的主体辨识度，再看对应的 `audit_arc_*.jpg` 或 `audit_circle_*.jpg`。核对项目风格的参考线、实际排字位置和连续切换的视线。 `audit_report.json` 记录生成时的工程与审图状态。
 
 - 拼图成功代表审图材料已准备好。把看到的问题和建议标到对应镜头，供用户审片拍板。用户给出修改清单后定向重绘，不替用户批量把待审镜头改为通过。
 

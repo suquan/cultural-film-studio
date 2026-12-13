@@ -23,9 +23,9 @@ test("旧弧形和圆心工程可读，风格不会被配乐预设切换覆盖",
   assert.equal(getVisualStyle(p).id,"arc");
   const legacyCircle = {...p,canvas:{...p.canvas,guide:"circle" as const},audio:{...p.audio,activePresetId:"36" as const}};
   assert.equal(getVisualStyle(legacyCircle).id,"round-match");
-  const explicit = ProjectSchema.parse({...legacyCircle,styleId:"thirds"});
-  assert.equal(explicit.styleId,"thirds");
-  assert.equal(getVisualStyle(explicit).id,"thirds");
+  const explicit = ProjectSchema.parse({...legacyCircle,styleId:"arc"});
+  assert.equal(explicit.styleId,"arc");
+  assert.equal(getVisualStyle(explicit).id,"arc");
   assert.equal(getVisualStyle({...p,audio:{...p.audio,activePresetId:"round-match"}}).id,"arc");
 });
 
@@ -33,10 +33,10 @@ test("不同风格生成各自的参考线和可描述的人工审图项", () =>
   const p = makeProject();
   const arc = getStyleGuide(p, p.slots[0]);
   const circle = getStyleGuide({...p, styleId:"round-match"},p.slots[0]);
-  const thirds = getStyleGuide({...p, styleId:"thirds"},p.slots[0]);
   assert.equal(arc.find(s=>s.kind==="reference")?.points[60]?.[1],560);
   assert.ok(circle.some(s=>s.kind==="reference"&&s.closed));
-  assert.equal(thirds.filter(s=>s.kind==="reference").length,4);
+  assert.deepEqual(Object.keys(VISUAL_STYLES),["arc","round-match"]);
+  assert.equal(ProjectSchema.safeParse({...p,styleId:"unknown"}).success,false);
   for (const style of Object.values(VISUAL_STYLES)) assert.ok(style.reviewItems.length>=2);
 });
 

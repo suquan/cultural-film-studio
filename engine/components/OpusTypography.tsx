@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { continueRender, delayRender, interpolate } from "remotion";
-import { VisualStyleTitle } from "../../shared/VisualStyleTitle";
+import { RoundMatchTitle } from "../../shared/RoundMatchTitle";
 import { getVisualStyle } from "../../shared/visualStyles";
 import { ShotTitle } from "../../shared/ShotTitle";
 import { shotCopy, type AssetItem, type ProjectData, type TimelineSlot } from "../../shared/schema";
@@ -167,9 +167,9 @@ export const OpusTypography: React.FC<OpusTypographyProps> = ({
   if (!copy) return null;
 
   const isLightInk = (activeAsset?.polarity ?? "D") === "D";
-  if (styleLayout === "left" || (!typo.shotTitles && styleLayout === "center")) {
-    return <VisualStyleTitle layout={styleLayout} text={copy} isClosing={isClosing}
-      ink={isLightInk ? "white" : "black"} typography={typo} asset={activeAsset} />;
+  if (!typo.shotTitles && styleLayout === "center") {
+    return <RoundMatchTitle text={copy} isClosing={isClosing}
+      ink={!isClosing || isLightInk ? "white" : "black"} english={typo.signature?.en} />;
   }
   if (typo.shotTitles) return <ShotTitle text={copy} ink={isLightInk ? "white" : "black"}
     typography={typo} asset={activeAsset} slot={activeSlot} frame={globalFrame} />;

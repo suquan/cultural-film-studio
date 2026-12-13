@@ -9,7 +9,7 @@ import { findMissingProjectFiles, getFinalExportIssues, renderInputVersion } fro
 function fixture() {
   return ProjectSchema.parse({
     meta:{id:"style-test",title:"测试",createdAt:"",updatedAt:""},
-    styleId:"thirds",canvas:{totalFrames:48},audio:{sourceFile:""},typography:{acts:{}},
+    styleId:"round-match",canvas:{totalFrames:48},audio:{sourceFile:""},typography:{acts:{}},
     order:["01","02"],
     assets:[
       {id:"01",zhTitle:"一镜",stillFile:"stills/01.jpg",qcStatus:"pending"},
@@ -45,7 +45,7 @@ test("导出过程中工程备注变化可保留，风格或在用素材变化�
   assert.equal(renderInputVersion(p,dir),version);
   p.styleId="arc";
   assert.notEqual(renderInputVersion(p,dir),version);
-  p.styleId="thirds";
+  p.styleId="round-match";
   writeFileSync(path.join(dir,"stills/01.jpg"),"替换后尺寸也变了");
   assert.notEqual(renderInputVersion(p,dir),version);
 });

@@ -144,7 +144,6 @@ export function createApiRouter(getServerOrigin: () => string): express.Router {
       const profile = VISUAL_STYLES[styleId as keyof typeof VISUAL_STYLES];
       const presetId = getPresetKey(req.body?.presetId) ?? profile.suggestedPreset;
       const round = styleId === "round-match" ? roundMatchDefaults(theme) : undefined;
-      const thirds = styleId === "thirds";
 
       const pDir = getProjectDir(slug);
       if (fs.existsSync(getProjectJsonPath(slug))) {
@@ -173,7 +172,7 @@ export function createApiRouter(getServerOrigin: () => string): express.Router {
         schemaVersion: "1.1.0",
         styleId: profile.id,
         meta: { id: slug, title, theme, createdAt: now, updatedAt: now },
-        directorPlan: round?.directorPlan ?? { logline: "", visualTone: thirds ? profile.prompt : "", acts: [], musicPrompts: [] },
+        directorPlan: round?.directorPlan ?? { logline: "", visualTone: "", acts: [], musicPrompts: [] },
         canvas: {
           width: 1920,
           height: 1080,
@@ -183,7 +182,7 @@ export function createApiRouter(getServerOrigin: () => string): express.Router {
           arcApexY: 560,
           arcRadius: 2200,
           filmGrainOpacity: 0.045,
-          ...(round || thirds ? {fadeIn:false} : {}),
+          ...(round ? {fadeIn:false} : {}),
         },
         audio: {
           sourceFile: audioSource,
@@ -207,7 +206,6 @@ export function createApiRouter(getServerOrigin: () => string): express.Router {
             closing: theme,
           },
           ...round?.typography,
-          ...(thirds ? {shotTitles:true, bilingual:true} : {}),
         },
         exportWatermark: {
           enabled: false,

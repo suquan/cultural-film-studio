@@ -1,9 +1,10 @@
 import React from "react";
-import { VisualStyleTitle } from "@shared/VisualStyleTitle";
+import { RoundMatchTitle } from "@shared/RoundMatchTitle";
+import type { TypographyLayout } from "@shared/visualStyles";
 import { ShotTitle, type TitleLayout } from "@shared/ShotTitle";
 
 interface TypographyOverlayProps extends TitleLayout {
-  styleLayout?: "original" | "center" | "left";
+  styleLayout?: TypographyLayout;
   text: string;
   shotTitles?: boolean;
   isClosing: boolean;
@@ -61,9 +62,9 @@ export const TypographyOverlay: React.FC<TypographyOverlayProps> = ({
   ...layout
 }) => {
   if (!show || !text) return null;
-  if (styleLayout === "left" || (!shotTitles && (styleLayout === "center" || !styleLayout && layout.typography?.roundMatch))) {
-    return <VisualStyleTitle layout={styleLayout === "left" ? "left" : "center"} text={text} isClosing={isClosing} ink={ink}
-      typography={layout.typography} asset={layout.asset} />;
+  if (!shotTitles && (styleLayout === "center" || (!styleLayout && layout.typography?.roundMatch))) {
+    return <RoundMatchTitle text={text} isClosing={isClosing} ink={isClosing ? ink : "white"}
+      english={layout.typography?.signature?.en} />;
   }
   if (shotTitles) return <ShotTitle text={text} ink={ink} {...layout} />;
   const hasCjk = CJK_RE.test(text);
