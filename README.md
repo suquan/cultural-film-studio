@@ -12,7 +12,7 @@
 
 <p>
   <strong>面向 AI Agent 的 Opus 5.5 风格文旅 / 文创宣传片生产套件。</strong><br />
-  内置「文旅宣传片（<code>cultural-film</code>）」Skill + 本地可视化审片调序工作台：<br />
+  内置横向宽弧和中央圆形接镜两套独立 Skill，配合本地审片与调序工作台使用。<br />
   <strong>AI 帮你写分镜、生图、写工程，你只需在浏览器里审图、听鼓点拖顺序、一键导出 1080p 大片。</strong>
 </p>
 
@@ -50,6 +50,12 @@ Agent 把素材准备好后，会自动帮你打开下面这个**本地可视化
 | <img src="docs/images/demo-frame-theres.jpg" alt="桂林漓江成片效果" width="100%" /> | <img src="docs/images/demo-frame-closing.jpg" alt="江南拱桥结尾成片效果" width="100%" /> |
 
 ---
+
+## 本地多风格版本
+
+本分支的工作台配套 [宽弧导演](skills/cultural-film/SKILL.md) 和 [中央圆形接镜导演](skills/cultural-film-round-match/SKILL.md) 两套技能。使用本分支时，在当前仓库运行 `npm install`、`npm run build:studio` 和 `npm run studio`。将 `skills/` 中的两个独立目录分别放到本机助手的技能目录，更新已有版本前先核对本机改动。下方原作者的安装链接仅适用上游版本。
+
+在工作台选择视觉风格，在项目页或静图盲审页复制对应指令交给助手执行。在用素材齐全后可以直接在工作台生成审图拼图。详见[操作流程与两种技能的分工](docs/visual-styles.md)。
 
 ## 怎么安装？（把这句话发给你的 AI Agent）
 

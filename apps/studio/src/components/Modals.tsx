@@ -69,8 +69,8 @@ interface NewProjectModalProps {
 }
 
 export const NewProjectModal: React.FC<NewProjectModalProps> = ({ onClose, onCreate }) => {
-  const [slug, setSlug] = useState("kyoto-arc-film");
-  const [title, setTitle] = useState("京都 · 锁弧短片");
+  const [slug, setSlug] = useState("kyoto-film");
+  const [title, setTitle] = useState("京都 · 文旅短片");
   const [theme, setTheme] = useState("Kyoto");
   const [styleId, setStyleId] = useState<VisualStyleId>("arc");
   const [presetId, setPresetId] = useState<PresetKey>("36");
@@ -125,7 +125,8 @@ export const NewProjectModal: React.FC<NewProjectModalProps> = ({ onClose, onCre
           }}>
             {VISUAL_STYLE_IDS.map((id) => <option key={id} value={id}>{VISUAL_STYLES[id].label}</option>)}
           </select>
-          <p>{VISUAL_STYLES[styleId].description}</p>
+          <div className="panel-sub">{VISUAL_STYLES[styleId].description}</div>
+          <div className="panel-sub">制作技能 <code className="mono">${VISUAL_STYLES[styleId].skillName}</code></div>
         </div>
         <div className="field">
           <label htmlFor="project-template">节奏模板</label>

@@ -14,7 +14,26 @@ export interface ProjectSummary {
   durationSec: number;
 }
 
+export interface StudioAudit {
+  styleId: VisualStyleId;
+  skillName: string;
+  generatedAt: string;
+  sheets: string[];
+}
+
+export async function createAudit(projectId: string, expectedMtimeMs: number): Promise<StudioAudit> {
+  const response = await fetch(`/api/projects/${encodeURIComponent(projectId)}/audit`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({expectedMtimeMs}),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "拼图生成失败");
+  return data;
+}
+
 export interface ProjectDetailResponse {
+  studioRoot: string;
   project: ProjectData;
   waveform: number[];
   fileMtimes: Record<string, number>;

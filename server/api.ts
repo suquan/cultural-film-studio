@@ -1,9 +1,10 @@
+import { AuditError, runStudioAudit } from "./audit";
 import fs from "node:fs";
 import path from "node:path";
 import express from "express";
 import multer from "multer";
-import { isVisualStyleId, VISUAL_STYLES } from "../shared/visualStyles";
-import { roundMatchDefaults } from "../shared/roundMatch";
+import { getVisualStyle, isVisualStyleId, VISUAL_STYLES } from "../shared/visualStyles";
+import { roundMatchDefaults, roundMatchTimeline } from "../shared/roundMatch";
 import { ProjectSchema, RenderModeSchema, type AssetItem, type ProjectData } from "../shared/schema";
 import { TIMELINE_PRESETS, buildTimelineSlots, getPresetKey, getSelectablePresetKey } from "../shared/presets";
 import {
@@ -22,6 +23,7 @@ import {
 } from "./media";
 import {
   PROJECTS_DIR,
+  REPO_ROOT,
   assertSafeSlug,
   ensureProjectSubdirs,
   getProjectDir,
@@ -43,7 +45,9 @@ function readProject(slug: string): ProjectData {
     throw new Error(`Project "${slug}" not found.`);
   }
   const raw = JSON.parse(fs.readFileSync(jsonPath, "utf-8"));
-  return ProjectSchema.parse(raw);
+  const project = ProjectSchema.parse(raw);
+  if (project.meta.id !== slug) throw new Error("目录名与工程 meta.id 不一致，请先核实工程。");
+  return project;
 }
 
 function writeProjectAtomic(slug: string, project: ProjectData): { project: ProjectData; projectMtimeMs: number } {
@@ -51,6 +55,7 @@ function writeProjectAtomic(slug: string, project: ProjectData): { project: Proj
     ...project,
     meta: { ...project.meta, updatedAt: new Date().toISOString() },
   });
+  if (valid.meta.id !== slug) throw new Error("工程 ID 与保存目录不一致。");
   const jsonPath = getProjectJsonPath(slug);
   const tmpPath = `${jsonPath}.tmp`;
   recentSelfWriteMs.set(slug, Date.now());
@@ -76,7 +81,7 @@ function getProjectDetailPayload(slug: string) {
   }
   const projectMtimeMs = Math.round(fs.statSync(getProjectJsonPath(slug)).mtimeMs);
   const fileMtimes = collectProjectFileMtimes(pDir);
-  return { project, waveform, fileMtimes, projectMtimeMs };
+  return { project, waveform, fileMtimes, projectMtimeMs, studioRoot: REPO_ROOT };
 }
 
 export function createApiRouter(getServerOrigin: () => string): express.Router {
@@ -102,7 +107,7 @@ export function createApiRouter(getServerOrigin: () => string): express.Router {
         const pJson = path.join(PROJECTS_DIR, e.name, "project.json");
         if (!fs.existsSync(pJson)) continue;
         try {
-          const data = ProjectSchema.parse(JSON.parse(fs.readFileSync(pJson, "utf-8")));
+          const data = readProject(e.name);
           list.push({
             id: data.meta.id,
             title: data.meta.title,
@@ -143,7 +148,8 @@ export function createApiRouter(getServerOrigin: () => string): express.Router {
       const styleId = requestedStyle ?? (req.body?.presetId === "round-match" ? "round-match" : "arc");
       const profile = VISUAL_STYLES[styleId as keyof typeof VISUAL_STYLES];
       const presetId = getSelectablePresetKey(req.body?.presetId) ?? "36";
-      const round = styleId === "round-match" ? roundMatchDefaults(theme) : undefined;
+      const slots = buildTimelineSlots(presetId);
+      const round = styleId === "round-match" ? roundMatchDefaults(theme, slots) : undefined;
 
       const pDir = getProjectDir(slug);
       if (fs.existsSync(getProjectJsonPath(slug))) {
@@ -215,7 +221,7 @@ export function createApiRouter(getServerOrigin: () => string): express.Router {
           opacity: 0.4,
         },
         order: [],
-        slots: buildTimelineSlots(presetId),
+        slots: round?.slots ?? slots,
         assets: [],
         lastRender: null,
       };
@@ -234,6 +240,24 @@ export function createApiRouter(getServerOrigin: () => string): express.Router {
       res.json(getProjectDetailPayload(slug));
     } catch (err) {
       res.status(404).json({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  router.post("/projects/:id/audit", async (req, res) => {
+    if (!req.is("application/json")) {
+      res.status(400).json({error: "请通过工作台提交当前的工程版本。"});
+      return;
+    }
+    try {
+      const slug = assertSafeSlug(String(req.params.id));
+      const report = await runStudioAudit(slug, req.body?.expectedMtimeMs);
+      res.json(report);
+    } catch (error) {
+      if (error instanceof AuditError) {
+        res.status(error.status).json({error: error.message});
+      } else {
+        res.status(500).json({error: "检查未完成，请核实工程格式、静图与本机 FFmpeg。"});
+      }
     }
   });
 
@@ -462,7 +486,9 @@ export function createApiRouter(getServerOrigin: () => string): express.Router {
           startFrame: firstTextSlot ? firstTextSlot.startFrame : project.typography.startFrame,
           endFrame: closingSlot ? Math.max(1, closingSlot.startFrame - 1) : project.typography.endFrame,
         },
-        slots: snappedSlots,
+        ...(getVisualStyle(project).id === "round-match"
+          ? roundMatchTimeline(snappedSlots, project)
+          : { slots: snappedSlots }),
       });
 
       res.json(getProjectDetailPayload(slug));
@@ -522,7 +548,9 @@ export function createApiRouter(getServerOrigin: () => string): express.Router {
           startFrame: firstTextSlot ? firstTextSlot.startFrame : project.typography.startFrame,
           endFrame: closingSlot ? Math.max(1, closingSlot.startFrame - 1) : project.typography.endFrame,
         },
-        slots: snappedSlots,
+        ...(getVisualStyle(project).id === "round-match"
+          ? roundMatchTimeline(snappedSlots, project)
+          : { slots: snappedSlots }),
         order: nextOrder,
       });
 

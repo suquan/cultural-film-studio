@@ -7,6 +7,20 @@
 | 横向宽弧 | 山脊、桌沿或器物的宽弧 | 弧线来源、连续镜头衔接、主体与文字留白 |
 | 中央圆形接镜 | 中央圆和中心十字 | 相邻镜头圆心是否接得上，物件是否好认，中央短句是否好读 |
 
+## 从工作台把制作任务交给助手
+
+工作台把选择保存为 `project.json` 的 `styleId`。只有旧工程缺少这个字段时，才读取 `canvas.guide` 或 `typography.roundMatch`。节奏及配乐不会改变技能。
+
+| 工程风格 | 调用的技能 | 提示词和构图规则 |
+| --- | --- | --- |
+| `arc` | [`$cultural-film`](../skills/cultural-film/SKILL.md) | [宽弧英文骨架与八类示例](../skills/cultural-film/references/prompt-playbook.md) |
+| `round-match` | [`$cultural-film-round-match`](../skills/cultural-film-round-match/SKILL.md) | [圆心、相邻切点与随州试镜](../skills/cultural-film-round-match/references/prompt-playbook.md) |
+
+1. 在「01 项目与配乐」页首展开「查看执行指令与审图标准」。工作台根据现有素材提供生图、补图或配乐同步指令。指令包含本机工程路径、当前技能和手册路径。新项目先按实际槽位写分镜，素材齐全后只同步配乐和调序。
+2. 点击复制，粘贴给能读取本机工程并具备生图工具的 Codex 或 Claude Code。工作台不会自动调用模型。助手按技能写出无字图、`shotBrief` 与实际使用的 `imagePrompt`。用户目录中尚未加载相应技能时，直接读取指令中的工作台文件。
+3. 在「02 静图盲审」给具体素材标记「重绘」或「换题材」，填写意见。保存完成后复制重绘指令。以当前播放顺序核对相邻镜头，只处理清单中仍需修改的素材。新图回到待审。已关联的动效需要另看实际播放效果。
+4. 槽位排满后，可点「检查并生成拼图」。工作台核对时间线和在用文件，返回盲审与当前风格的拼图链接，保留工程、明暗和审片状态。点击「复制审图指令」可让助手只做复核。脚本不会判定某个画面一定合格。
+
 ## 检查和导出
 
 ```bash
@@ -17,6 +31,7 @@ npm run render -- --project <slug> --final
 ```
 
 - 日常检查校验工程格式、引用文件和亮暗分类。时间线缺项或待审会提示，可以在制作中继续使用。
+- 只有部分试镜可看时，加 `--partial` 将材料写入 `work/partial/`，同时保留完整审图报告。
 - 拼图命令在 `work/` 生成无字盲审图、对应风格的构图图和 `audit_report.json`。构图图沿用 `audit_arc_XX.jpg` 和 `audit_circle_XX.jpg`。报告列出生成时的审图状态和适用的人工检查项。画面自然与否由人判断，生成拼图不会改变通过、待审或重绘状态。
 - 在工作台用「导出审片稿」可以先看效果。正式版会在服务端检查时间线、在用素材和审图状态，要求所有在用镜头都标为「通过」。素材池里的备选镜头无需过审。
 - 命令行默认生成 `out/<slug>_preview.mp4`。加 `--final` 生成 `out/<slug>_master.mp4`，正式渲染期间变更出片所用配置或素材会提示重新导出。
@@ -29,6 +44,6 @@ npm run render -- --project <slug> --final
 
 ## 增加一种风格
 
-在 `shared/visualStyles.ts` 注册风格 ID、名称、推荐节奏、提示词、文字布局和人工审图项。复用已有参考线类型即可。如果需要新形状，在该模块的 `getStyleGuide` 里返回参考线，Web 和拼图脚本会共用这些坐标。新增排字方式时，将预览与渲染的排字实现放进共享组件，供预览与渲染统一调用。验证时用新建工程和无 `styleId` 的旧工程各试一次。
+在 `skills/<skillName>/` 独立维护 `SKILL.md` 和 `references/prompt-playbook.md`。在 `shared/visualStyles.ts` 注册风格 ID、名称、`skillName`、构图提示、文字布局和人工审图项。`shared/agentBrief.ts` 将对应技能与实际项目路径写进各类指令。复用已有参考线类型即可。如果需要新形状，在该模块的 `getStyleGuide` 里返回参考线，Web 和拼图脚本会共用这些坐标。新增排字方式时，将预览与渲染的排字实现放进共享组件，供预览与渲染统一调用。验证时用新建工程和无 `styleId` 的旧工程各试一次。
 
 旧工程没有 `styleId` 时，保留原弧形行为，通过已有圆形配置识别旧的圆形接镜工程。添加、切换或调整节奏与配乐时，已明确选择的 `styleId` 保持不变。

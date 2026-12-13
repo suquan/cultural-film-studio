@@ -1216,3 +1216,19 @@ html, body {
   padding: 12px;
   text-align: center;
 }
+
+.agent-tasks { display: grid; gap: 9px; min-width: 0; }
+.agent-tasks summary { cursor: pointer; color: var(--text-2); font-size: 12px; }
+.agent-tasks details[open] summary { margin-bottom: 10px; }
+.agent-tasks pre {
+  max-height: 220px;
+  overflow: auto;
+  padding: 12px;
+  margin: 6px 0 12px;
+  background: var(--bg);
+  border-radius: 8px;
+  user-select: text;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 12px/1.65 var(--font-mono);
+}

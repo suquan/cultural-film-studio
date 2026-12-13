@@ -78,14 +78,14 @@ async function main() {
       `   ⚠️ Watermark: enabled, but no user logo uploaded yet (no default logo is bundled; exported MP4 will have no watermark)`
     );
   }
+  const style = getVisualStyle(project);
+  console.log(`   视觉风格：${style.label} · ${style.guideName} · $${style.skillName}`);
   if (missing.length) {
     console.error(`\n⚠️ Missing files (${missing.length}):`);
     missing.forEach((m) => console.error(`   - ${m}`));
     process.exit(2);
   }
-  const style = getVisualStyle(project);
   const review = inspectProject(project);
-  console.log(`   视觉风格：${style.label} · ${style.guideName}`);
   for (const item of style.reviewItems) console.log("   人工审图 · " + item);
   for (const issue of review.timelineIssues) console.log("   时间线提示 · " + issue);
   console.log(`   在用素材中有 ${review.unapproved.length} 个待审或待修，详见审图页`);

@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, Copy, FolderOpen, Pause, Play, Sparkles, Trash2, Upload, Wand2 } from "lucide-react";
 import { MUSIC_PROMPT_TEMPLATES, PRESET_KEYS, getSelectablePresetKey, TIMELINE_PRESETS, type PresetKey } from "@shared/presets";
-import { describeStillWork, getVisualStyle } from "@shared/visualStyles";
+import { AgentTasks, type TaskState } from "./AgentTasks";
+import { getVisualStyle } from "@shared/visualStyles";
 import type { ProjectData } from "@shared/schema";
 import {
   autoAlignBeats,
@@ -13,7 +14,7 @@ import {
   type ProjectDetailResponse,
 } from "../lib/api";
 
-interface Props {
+interface Props extends Partial<TaskState> {
   project: ProjectData;
   waveform: number[];
   fileMtimes: Record<string, number>;
@@ -29,6 +30,7 @@ interface Props {
 
 export const ProjectAudioTab: React.FC<Props> = ({
   project,
+  studioRoot, saved, projectMtimeMs,
   waveform,
   fileMtimes,
   audioState,
@@ -77,8 +79,6 @@ export const ProjectAudioTab: React.FC<Props> = ({
   const fps = project.canvas.fps || 24;
   const totalSec = project.canvas.totalFrames / fps;
   const audioDur = project.audio.durationSec || totalSec;
-  const existingStillsCount = project.assets.filter((a) => Boolean(fileMtimes[a.stillFile])).length;
-  const missingStillsCount = Math.max(0, project.assets.length - existingStillsCount);
   const hasDarkLogo = Boolean(
     project.exportWatermark.darkBgLogo && fileMtimes[project.exportWatermark.darkBgLogo]
   );
@@ -100,32 +100,6 @@ export const ProjectAudioTab: React.FC<Props> = ({
         fileMtimes[project.exportWatermark.lightBgLogo]
       )
     : null;
-
-  const buildAgentSyncPrompt = () => {
-    const activeAudio = project.audio.masteredFile || project.audio.sourceFile || "未上传";
-    const lines = [
-      `我已在「文旅宣传片工作台」更新了项目 \`projects/${project.meta.id}/project.json\`（${project.meta.title}），请直接重新读取磁盘最新 \`project.json\` 继续执行：`,
-      `- 当前配乐：\`${activeAudio}\`（曲长 ${audioDur.toFixed(2)}s，成片 ${totalSec.toFixed(2)}s / ${project.canvas.totalFrames}f，${project.slots.length} 个剪辑槽位）`,
-      project.typography.shotTitles ? "- 每镜在左上方显示镜头中文标题" : `- 四幕叠字：${project.typography.acts.act3_a} / ${project.typography.acts.act3_b} / ${project.typography.acts.act3_c} / ${project.typography.acts.closing}`,
-    ];
-    if ((project.assets.length === 0 || missingStillsCount > 0) && visualStyle.id !== "arc") {
-      lines.push(describeStillWork(project, missingStillsCount || project.slots.length));
-    } else if (project.assets.length === 0 || missingStillsCount > 0) {
-      lines.push(
-        `- 下一步：当前 \`projects/${project.meta.id}/stills/\` 还有 **${missingStillsCount || project.slots.length} 张静图尚未生成**，请严格按照 \`skills/cultural-film/SKILL.md\` 里的宽凸半圆英文骨架（顶点 y=50%–54%，边缘 y=68%–76%，上半幅净空），立刻批量生成全部 16:9 锁弧静图，并跑 \`npm run check-project -- --project ${project.meta.id} --fix-polarity && npm run audit-sheets -- --project ${project.meta.id}\` 自检通过后通知我审图！`
-      );
-    } else {
-      lines.push(
-        `- 下一步：请按我刚更新的配乐、鼓点槽位与四幕叠字继续推进当前项目。`
-      );
-    }
-    return lines.join("\n");
-  };
-
-  const handleCopyAgentSync = () => {
-    navigator.clipboard?.writeText(buildAgentSyncPrompt());
-    onToast("已复制同步指令！直接粘贴发给 Codex / Claude Code 即可按你的新配乐立刻继续");
-  };
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -219,7 +193,7 @@ export const ProjectAudioTab: React.FC<Props> = ({
       const res = await uploadAudio(project.meta.id, file);
       onReplaceDetail(res);
       onToast(
-        `已保存配乐至 project.json（${res.project.audio.durationSec.toFixed(2)}s，鼓点已对齐）！点下方「复制指令发 AI」即可回传给 Codex`
+        `已保存配乐至 project.json（${res.project.audio.durationSec.toFixed(2)}s，鼓点已对齐）！可在页首复制指令发给 Codex`
       );
     } catch (err) {
       onToast(`配乐上传失败：${err instanceof Error ? err.message : String(err)}`);
@@ -286,6 +260,8 @@ export const ProjectAudioTab: React.FC<Props> = ({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      {studioRoot && <AgentTasks project={project} fileMtimes={fileMtimes} studioRoot={studioRoot}
+        saved={!!saved} projectMtimeMs={projectMtimeMs ?? 0} onToast={onToast} />}
       {/* Director Treatment / Plan Card (replaces ad-hoc external plan.html!) */}
       <div className="panel" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         <div
@@ -490,31 +466,6 @@ export const ProjectAudioTab: React.FC<Props> = ({
             </div>
           </div>
 
-          {/* Agent Handoff Sync Strip */}
-          <div
-            className="info-box"
-            style={{
-              borderColor: missingStillsCount > 0 ? "var(--accent-border)" : "var(--jade-border)",
-              background: missingStillsCount > 0 ? "var(--accent-soft)" : "var(--jade-soft)",
-            }}
-          >
-            <div className="flex-row" style={{ justifyContent: "space-between", gap: 10 }}>
-              <div style={{ fontSize: 12, lineHeight: 1.55 }}>
-                <strong style={{ color: "var(--text)" }}>
-                  {missingStillsCount > 0
-                    ? `配乐已写入 project.json · 尚有 ${missingStillsCount} 张分镜静图待 AI 生成`
-                    : "配乐与真鼓点已实时落盘 project.json（浏览器无法自动唤醒外部 Agent）"}
-                </strong>
-                <div style={{ fontSize: 11.5, color: "var(--text-2)" }}>
-                  上传新音乐或修改文案后，点击右侧按钮复制同步指令，粘贴发给 Codex / Claude Code 即可按最新音轨继续干活。
-                </div>
-              </div>
-              <button className="btn btn-accent btn-xs" style={{ flexShrink: 0 }} onClick={handleCopyAgentSync}>
-                <Copy size={12} /> {(missingStillsCount > 0 || project.assets.length === 0) ? "复制生图指令" : "复制配乐同步指令发 AI"}
-              </button>
-            </div>
-          </div>
-
           {/* 4 Presets + Real Drum-Onset Auto-Beat Alignment */}
           <div className="info-box" style={{ gap: 10 }}>
             <div className="flex-row" style={{ justifyContent: "space-between" }}>
@@ -650,7 +601,7 @@ export const ProjectAudioTab: React.FC<Props> = ({
           <div className="panel" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <div className="panel-header" style={{ marginBottom: 0 }}>
               <div>
-                <h2 className="panel-title">项目信息与四幕弧形叠字</h2>
+                <h2 className="panel-title">项目信息与{project.typography.shotTitles ? "逐镜标题" : visualStyle.typography === "center" ? "中央短句" : "四幕弧形叠字"}</h2>
                 <p className="panel-sub">实时自动落盘至 <span className="mono">projects/{project.meta.id}/project.json</span></p>
               </div>
               <button className="btn btn-xs" onClick={onOpenNewProject}>+ 新建项目</button>
@@ -754,9 +705,11 @@ export const ProjectAudioTab: React.FC<Props> = ({
             </div>
 
             <div style={{ fontSize: 11.5, color: "var(--text-2)" }}>
+              {project.typography.shotTitles ? "已启用逐镜标题，在静图盲审页编辑各镜文案。" :
+                visualStyle.typography === "center" ? "中央短句使用浅色字，落版居中，可在城市名下方显示英文。" : <>
               字体：<span className="mono">Newsreader Variable + Songti SC</span> · 连续线性放大{" "}
               <span className="mono">{project.typography.startPx}px → {project.typography.endPx}px</span> · 弧半径{" "}
-              <span className="mono">R={project.typography.arcRadius}px</span>（支持中英文自动排版）
+              <span className="mono">R={project.typography.arcRadius}px</span>（支持中英文自动排版）</>}
             </div>
           </div>
 
